@@ -175,6 +175,12 @@ Heuristic detectors can be evaded; the fixed red-team catalog is a regression su
 Proprietary / All Rights Reserved. See [LICENSE](LICENSE); previous MIT terms are [archived](docs/license-history/LICENSE-BEFORE-2026-10-13.txt).
 
 <!-- security-systems-poster -->
+## Reviewed candidate evidence poster (November 18, 2026)
+
+[![Reviewed local candidate evidence — PARTIAL](poster/reviewed-candidate-evidence.svg)](poster/reviewed-candidate-evidence.svg)
+
+This panel matches the professional portfolio. It describes the reviewed local candidate only; the archived October research poster below remains tied to its original commit.
+
 ## Research Poster
 
 **Security Systems / 01 — Runtime Policy Enforcement at the AI Agent-to-Tool Boundary**
