@@ -31,7 +31,7 @@ This is the snapshot used by the professional portfolio and resume, not a new ma
 
 ## Dated historical evidence
 
-The October 4, 2026 snapshot (**723 passed**, **81.91% statement coverage**, **55 named signatures**) is preserved, with its original commit and CI run, in [Historical Verification Evidence](docs/archive/HISTORICAL_EVIDENCE.md). The linked research poster also presents dated evidence rather than verification of the current main commit.
+The October 4, 2026 snapshot (**723 passed**, **81.91% statement coverage**, **55 named signatures**) is preserved, with its original commit and CI run, in [Historical Verification Evidence](docs/archive/HISTORICAL_EVIDENCE.md). The active candidate poster has its own reviewed source commit; neither snapshot verifies the current main commit.
 
 ## Security Problem
 
@@ -179,17 +179,8 @@ Proprietary / All Rights Reserved. See [LICENSE](LICENSE); previous MIT terms ar
 
 [![Reviewed local candidate evidence — PARTIAL](poster/reviewed-candidate-evidence.svg)](poster/reviewed-candidate-evidence.svg)
 
-This panel matches the professional portfolio. It describes the reviewed local candidate only; the archived October research poster below remains tied to its original commit.
+This panel matches the professional portfolio. It describes the reviewed local candidate only; the superseded October poster files have been removed from the active branch; historical evidence remains in Git.
 
-## Research Poster
-
-**Security Systems / 01 — Runtime Policy Enforcement at the AI Agent-to-Tool Boundary**
-
-[![Research poster](poster/poster.png)](poster/poster_36x48.pdf)
-
-> Technical research poster (36 x 48 in). Click the image for the print-resolution **[PDF](poster/poster_36x48.pdf)**.
-> Poster measurements are dated snapshots at their printed commits. Use the repository evidence files for newer results; do not read the poster as a verification of the latest `main`.
-> Every metric on it is evidence-backed; historical/projected numbers are labeled and separated from current results.
 <!-- security-systems-poster -->
 
 
