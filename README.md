@@ -11,7 +11,7 @@
 
 Maintainer: Pooja Kiran ([@poojakira](https://github.com/poojakira)).
 
-Portfolio: [Pooja Kiran Security Engineering Portfolio](https://poojakira.github.io/Pooja_Kiran_Portfolio_Website/).
+Portfolio: [Pooja Kiran — Technical Program Management, Engineering & AI Research](https://poojakira.github.io/Pooja_Kiran_Portfolio_Website/).
 
 ## Overview
 
@@ -19,9 +19,15 @@ Portfolio: [Pooja Kiran Security Engineering Portfolio](https://poojakira.github
 
 **Data-protection scope:** PII and exfiltration checks apply to supported, routed tool-call paths. They are signals and scoped policy controls, not complete data-loss prevention.
 
-## Current verified evidence (October 2026)
+## Portfolio and release evidence — November 18, 2026
 
-[October 13, 2026 hosted Linux Python 3.12 CI](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38462601803) at commit `c75c52db` passed **782 tests** at **81.93% Python statement coverage** (5,657 statements; 1,022 missed). See [current verified metrics](VERIFIED_METRICS.md). The **69 named detector signatures** are a code-inventory count, not a held-out measure of effectiveness or production traffic prevention.
+**Reviewed local candidate (not default branch): 834 passed, 0 skipped, 81.80% Python statement coverage; release decision PARTIAL.** Source: [`d2e7b6ea7c1a`](https://github.com/poojakira/mcp-agent-security-gateway/tree/d2e7b6ea7c1a1f9cb0fb71f73d0a692d8fa0410c) · [assessment](https://github.com/poojakira/mcp-agent-security-gateway/blob/4f83f01a3ed8aca5639143fe2179afb0f864f46e/release-evidence/RELEASE_ASSESSMENT.md) · [manifest](https://github.com/poojakira/mcp-agent-security-gateway/blob/4f83f01a3ed8aca5639143fe2179afb0f864f46e/release-evidence/manifest.json) · [draft review #194](https://github.com/poojakira/mcp-agent-security-gateway/pull/194).
+
+This is the snapshot used by the professional portfolio and resume, not a new main-branch or hosted CI result. Historical October CI and poster measurements remain valid only at their cited commits. Broader MCP conformance, arbitrary-server containment, externally anchored audit and deployment privacy/recovery gates remain open. No production or universal detection claim.
+
+## Historical hosted CI evidence (October 2026)
+
+[October 13, 2026 hosted Linux Python 3.12 CI](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38462601803) at commit `c75c52db` passed **782 tests** at **81.93% Python statement coverage** (5,657 statements; 1,022 missed). See [dated metrics](VERIFIED_METRICS.md). The **69 named detector signatures** are a code-inventory count, not a held-out measure of effectiveness or production traffic prevention.
 
 ## Dated historical evidence
 
@@ -78,13 +84,13 @@ Enforcement depends on the integration path: the Python wrapper raises `ToolBloc
 - Privacy-preserving credential/network telemetry with local HMAC-SHA256 fingerprints for exact IP, /24-or-/64 network, and /16-or-/48 block
 - Vendor-neutral three-credential smoke sender that batches one queued event per distinct credential path and redacts runtime secrets from status output
 
-## Recent verified additions
+## October verified additions
 
 ### Privacy-preserving credential/network telemetry
 
 `src/mcp_monitor/production/identity_telemetry.py` adds a locally computed telemetry surface for external behavioral-validation workflows without exporting raw API credentials or raw source addresses. The gateway supports multiple stable credentials, canonicalizes IPv4/IPv6 source addresses (including IPv4-mapped IPv6), derives exact/network/block inputs, and fingerprints them with `HMAC-SHA256(key=tenant_salt, message=UTF-8(value)).hexdigest()[:32]`. Forwarded source headers are only trusted when the socket peer belongs to an explicitly configured trusted proxy CIDR; otherwise the socket peer is authoritative. Current event objects set `tokens_in = 0` and `tokens_out = 0` where token accounting is unavailable. Live transport records use an integer schema version of `1`, client identifier `mcp-gateway/1.0.0`, `backfill: false`, an `events` array, and a positional `event_fps` array. Each event fingerprint is computed locally as HMAC-SHA256 over `"evt:" + event_id`, truncated to 32 lowercase hexadecimal characters. The internal event ID is not transmitted. Queued envelopes are immutable and retries resend the same stored envelope/fingerprint.
 
-Current full-suite verification reports **782 passed, 81.93% hosted Linux coverage** (October 13, 2026 CI run [38462601803](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38462601803)). See [current metrics](VERIFIED_METRICS.md); [prior evidence](docs/archive/HISTORICAL_EVIDENCE.md) is archived.
+October 13 hosted full-suite verification reports **782 passed, 81.93% hosted Linux coverage** (October 13, 2026 CI run [38462601803](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38462601803)). See [current metrics](VERIFIED_METRICS.md); [prior evidence](docs/archive/HISTORICAL_EVIDENCE.md) is archived.
 
 These follow the same discipline as the rest of the repo: separate detection from enforcement, attach scope to every metric, and label anything synthetic or unverified. Subsection-specific measurements are scoped to those modules; the repository-wide test/coverage snapshot above applies to the Python suite at the cited commit.
 
@@ -142,7 +148,7 @@ bandit -r src -ll
 pip-audit
 ```
 
-Current full-suite metrics are **782 passing tests and 81.93% statement coverage** on hosted Linux CI (October 13, 2026, run [38462601803](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38462601803), commit `c75c52db`). See [current, environment-scoped evidence](VERIFIED_METRICS.md). The October 4, 2026 [historical snapshot](docs/archive/HISTORICAL_EVIDENCE.md) remains dated.
+Historical October hosted full-suite metrics are **782 passing tests and 81.93% statement coverage** on hosted Linux CI (October 13, 2026, run [38462601803](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38462601803), commit `c75c52db`). See [current, environment-scoped evidence](VERIFIED_METRICS.md). The October 4, 2026 [historical snapshot](docs/archive/HISTORICAL_EVIDENCE.md) remains dated.
 
 ## CI/CD
 
