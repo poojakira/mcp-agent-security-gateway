@@ -12,7 +12,8 @@ The maintained evidence file moved to [docs/evidence/RESUME_EVIDENCE.md](docs/ev
 This compatibility file remains in place so existing resume, portfolio, and external links do not break.
 
 
-## Latest quantified verified headline
+## Historical October hosted verification
+
+The separately verified December 1, 2026 hosted main-branch snapshot recorded **806 passed, 0 skipped, 82.13% Python statement coverage** at [source `842e54c61cb1`](https://github.com/poojakira/mcp-agent-security-gateway/tree/842e54c61cb1110226a2d58523f8aaf271d983d8), [CI run 46725680570](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/46725680570). The portfolio uses the November 18 reviewed candidate: **834 passed, 81.80% coverage**. See the [engineering evidence register](https://github.com/poojakira/Pooja_Kiran_Portfolio_Website/blob/main/docs/ENGINEERING_EVIDENCE.md).
 
 See the maintained evidence file for details. The October hosted verification snapshot is **782 passing tests** at **81.93% statement coverage** (October 13, 2026 hosted Linux CI run [38462601803](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38462601803), commit `c75c52db`). The earlier 723/81.91% and 707/82.85% snapshots remain historical evidence. External validation pilot completion is not yet a supported résumé claim.
-

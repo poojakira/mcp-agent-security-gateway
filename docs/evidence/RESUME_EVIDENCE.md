@@ -41,11 +41,13 @@ The resume rounds 78.41% to **78%**.
 
 `tests/test_siem.py` contains **21** `test_*` functions covering ECS formatting, correlation behavior, and shipping behavior.
 
-## Current repository state
+## Historical October repository snapshot
 
-The current evidence anchor is [../../VERIFIED_METRICS.md](../../VERIFIED_METRICS.md).
+The maintained evidence index is [VERIFIED_METRICS.md](../../VERIFIED_METRICS.md).
 
-Latest cited CI code snapshot: `c75c52db` (CI run `38462601803`, October 13, 2026).
+The separately verified December 1, 2026 hosted main-branch snapshot recorded **806 passed, 0 skipped, 82.13% Python statement coverage** at [source `842e54c61cb1`](https://github.com/poojakira/mcp-agent-security-gateway/tree/842e54c61cb1110226a2d58523f8aaf271d983d8), [CI run 46725680570](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/46725680570). The portfolio uses the November 18 reviewed candidate: **834 passed, 81.80% coverage**. See the [engineering evidence register](https://github.com/poojakira/Pooja_Kiran_Portfolio_Website/blob/main/docs/ENGINEERING_EVIDENCE.md).
+
+October cited CI code snapshot: `c75c52db` (CI run `38462601803`, October 13, 2026).
 
 - **782 passing tests**
 - **81.93% statement coverage** (5,657 statements, 1,022 missed)
