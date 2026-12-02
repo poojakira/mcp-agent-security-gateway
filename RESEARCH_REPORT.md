@@ -1,10 +1,12 @@
 # Research Report: MCP Security Gateway Monitor
 
+> **Evidence navigation:** November 18 reviewed candidate: 834 passed / 81.80%; December 1 hosted main snapshot: 806 passed / 82.13%. These are distinct source revisions. [Canonical evidence register](https://github.com/poojakira/Pooja_Kiran_Portfolio_Website/blob/main/docs/ENGINEERING_EVIDENCE.md).
+
 **Author:** Repository research assessment
 **Date:** July 10, 2026  
 **Classification:** Honest, Skeptical Technical Assessment  
 
-**Current-architecture note:** This report originated before several later enforcement, host-monitoring, and credential/network-telemetry additions. Where older criticism conflicts with current `main`, the text below has been reconciled to the current repository while preserving limitations and historical metrics. The current quantified evidence anchor is commit `c75c52db` ([CI run 38462601803](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38462601803)): **782 tests passed with 81.93% statement coverage**, Python 3.12, October 13, 2026. The 723-test snapshot at `008775c8878cc70c50247baa223da3256e093316` and earlier counts (718/82.46%, 707/82.85%, 641/79.54%) remain historical evidence.
+**Current-architecture note:** This report originated before several later enforcement, host-monitoring, and credential/network-telemetry additions. Where older criticism conflicts with current `main`, the text below has been reconciled to the current repository while preserving limitations and historical metrics. The October historical quantified evidence anchor is commit `c75c52db` ([CI run 38462601803](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38462601803)): **782 tests passed with 81.93% statement coverage**, Python 3.12, October 13, 2026. The 723-test snapshot at `008775c8878cc70c50247baa223da3256e093316` and earlier counts (718/82.46%, 707/82.85%, 641/79.54%) remain historical evidence.
 **Repository:** github.com/poojakira/mcp-agent-security-gateway
 
 ---
@@ -62,7 +64,7 @@ changes behavior.
 | 5 | Provide tamper-evident audit trail | YES | Hash chain with optional HMAC; integrity guarantees depend on key protection and storage trust |
 | 6 | Detect behavioral drift between versions | YES | New-field detection works; same-field value changes harder |
 | 7 | Enforce declarative security policies | YES | Invariant system is well-designed |
-| 8 | Test suite | VERIFIED SNAPSHOT | `VERIFIED_METRICS.md` records **782 passing tests and 81.93% statement coverage** at commit `c75c52db` (CI run 38462601803, October 13, 2026). The 723-test snapshot at `008775c8878cc70c50247baa223da3256e093316`, and earlier counts 718/82.46%, 707/82.85%, 641/79.54%, remain labeled historical snapshots. |
+| 8 | Test suite | VERIFIED SNAPSHOT | `VERIFIED_METRICS.md` preserves the October result of **782 passing tests and 81.93% statement coverage** at commit `c75c52db` (CI run 38462601803, October 13, 2026). The 723-test snapshot at `008775c8878cc70c50247baa223da3256e093316`, and earlier counts 718/82.46%, 707/82.85%, 641/79.54%, remain labeled historical snapshots. |
 | 9 | No mandatory base runtime dependencies | YES | `dependencies = []`; optional ML/server/ATT&CK/dev features add third-party packages |
 | 10 | Cross-platform validation | PARTIAL | The repository CI matrix verifies Linux Python 3.10/3.11/3.12 plus a Windows control-plane job; macOS is not part of that verified matrix |
 
@@ -324,4 +326,3 @@ The repository adds multiple application and host-oriented security controls, bu
 *Report prepared from repository evidence and cited research notes. Re-run tests,
 coverage, and repository metrics before treating numeric claims as current.
 Limitations are documented alongside capabilities.*
-

@@ -1,5 +1,7 @@
 # 60-Second Recruiter Demo — MCP Agent Security Gateway
 
+> **Historical snapshot:** The values below describe the cited original record, not the active portfolio or latest hosted run. [Current evidence register](https://github.com/poojakira/Pooja_Kiran_Portfolio_Website/blob/main/docs/ENGINEERING_EVIDENCE.md).
+
 This is a recording guide for a short recruiter/hiring-manager demo backed by the repository's real policy engine, tamper-evident audit implementation, and ECS formatter.
 
 ## Run it

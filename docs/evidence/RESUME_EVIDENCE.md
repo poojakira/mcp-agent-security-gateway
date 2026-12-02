@@ -1,5 +1,7 @@
 # Resume Evidence
 
+> **Evidence navigation:** November 18 reviewed candidate: 834 passed / 81.80%; December 1 hosted main snapshot: 806 passed / 82.13%. These are distinct source revisions. [Canonical evidence register](https://github.com/poojakira/Pooja_Kiran_Portfolio_Website/blob/main/docs/ENGINEERING_EVIDENCE.md).
+
 ## Portfolio and release evidence — November 18, 2026
 
 **Reviewed local candidate (not default branch): 834 passed, 0 skipped, 81.80% Python statement coverage; release decision PARTIAL.** Source: [`d2e7b6ea7c1a`](https://github.com/poojakira/mcp-agent-security-gateway/tree/d2e7b6ea7c1a1f9cb0fb71f73d0a692d8fa0410c) · [assessment](https://github.com/poojakira/mcp-agent-security-gateway/blob/4f83f01a3ed8aca5639143fe2179afb0f864f46e/release-evidence/RELEASE_ASSESSMENT.md) · [manifest](https://github.com/poojakira/mcp-agent-security-gateway/blob/4f83f01a3ed8aca5639143fe2179afb0f864f46e/release-evidence/manifest.json) · [draft review #194](https://github.com/poojakira/mcp-agent-security-gateway/pull/194).
@@ -41,11 +43,11 @@ The resume rounds 78.41% to **78%**.
 
 `tests/test_siem.py` contains **21** `test_*` functions covering ECS formatting, correlation behavior, and shipping behavior.
 
-## Current repository state
+## Historical October repository snapshot
 
 The current evidence anchor is [../../VERIFIED_METRICS.md](../../VERIFIED_METRICS.md).
 
-Latest cited CI code snapshot: `c75c52db` (CI run `38462601803`, October 13, 2026).
+October cited CI code snapshot: `c75c52db` (CI run `38462601803`, October 13, 2026).
 
 - **782 passing tests**
 - **81.93% statement coverage** (5,657 statements, 1,022 missed)

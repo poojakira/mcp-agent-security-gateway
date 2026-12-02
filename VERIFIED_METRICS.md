@@ -1,5 +1,7 @@
 # Verified Metrics — Candidate and historical evidence
 
+> **Evidence navigation:** November 18 reviewed candidate: 834 passed / 81.80%; December 1 hosted main snapshot: 806 passed / 82.13%. These are distinct source revisions. [Canonical evidence register](https://github.com/poojakira/Pooja_Kiran_Portfolio_Website/blob/main/docs/ENGINEERING_EVIDENCE.md).
+
 ## December 1, 2026 hosted main-branch verification
 
 **806 passed, 0 skipped, 82.13% Python statement coverage** on hosted Python 3.12 at [source `842e54c61cb1`](https://github.com/poojakira/mcp-agent-security-gateway/tree/842e54c61cb1110226a2d58523f8aaf271d983d8), [CI run 46725680570](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/46725680570) and [test job 142923514646](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/46725680570/job/142923514646). This result is for the December 1 main-branch source, not the 834-pass November candidate. The November local candidate and its PARTIAL release assessment remain distinct; passing CI does not establish production readiness or field effectiveness.
@@ -37,4 +39,3 @@ py -3.12 -m pytest tests -q -p pytest_cov -p no:cacheprovider --override-ini add
 ## Historical evidence
 
 The previous **723 tests / 81.91% coverage / 55-signature** snapshot at `008775c8878cc70c50247baa223da3256e093316` ([CI run 37184196303](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/37184196303)) is preserved in the [dated historical archive](docs/archive/HISTORICAL_EVIDENCE.md), not presented as the current result.
-

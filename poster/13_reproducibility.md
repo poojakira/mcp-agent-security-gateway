@@ -1,6 +1,8 @@
 # Reproduce the Work — MCP Gateway Poster 01
 
-**Current code snapshot:** `f1f226feb0d527f27b90081806d7e9bd90ba0574`  
+> **Historical snapshot:** The values below describe the cited original record, not the active portfolio or latest hosted run. [Current evidence register](https://github.com/poojakira/Pooja_Kiran_Portfolio_Website/blob/main/docs/ENGINEERING_EVIDENCE.md).
+
+**Historical October code snapshot:** `f1f226feb0d527f27b90081806d7e9bd90ba0574`  
 **Successful Python 3.12 main CI:** [run 38502413461](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38502413461) (October 14, 2026 UTC)
 
 ```bash

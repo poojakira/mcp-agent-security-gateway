@@ -138,6 +138,8 @@ See [60-second recruiter demo](docs/RECRUITER_DEMO_60S.md).
 
 ## Verification
 
+[Canonical cross-project evidence register](https://github.com/poojakira/Pooja_Kiran_Portfolio_Website/blob/main/docs/ENGINEERING_EVIDENCE.md) · [Repository verification records](VERIFIED_METRICS.md).
+
 ### December 1 hosted main-branch snapshot
 
 **806 passed, 0 skipped, 82.13% Python statement coverage** on hosted Python 3.12 at [source `842e54c61cb1`](https://github.com/poojakira/mcp-agent-security-gateway/tree/842e54c61cb1110226a2d58523f8aaf271d983d8), [CI run 46725680570](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/46725680570) and [test job 142923514646](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/46725680570/job/142923514646). This result is for the December 1 main-branch source, not the 834-pass November candidate. The November local candidate and its PARTIAL release assessment remain distinct; passing CI does not establish production readiness or field effectiveness.

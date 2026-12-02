@@ -1,6 +1,8 @@
 # Claim Ledger - Poster 01
 
-> Current verified main snapshot: `f1f226feb0d527f27b90081806d7e9bd90ba0574`. [Python 3.12 CI run 38502413461](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38502413461) (October 14, 2026 UTC); distinct from the archived October 4 poster values below.
+> **Historical snapshot:** The values below describe the cited original record, not the active portfolio or latest hosted run. [Current evidence register](https://github.com/poojakira/Pooja_Kiran_Portfolio_Website/blob/main/docs/ENGINEERING_EVIDENCE.md).
+
+> Historical October verified main snapshot: `f1f226feb0d527f27b90081806d7e9bd90ba0574`. [Python 3.12 CI run 38502413461](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/38502413461) (October 14, 2026 UTC); distinct from the archived October 4 poster values below.
 
 Classification key: VERIFIED_AT_SNAPSHOT / PARTIAL / UNVERIFIED / UNSUPPORTED.
 
@@ -19,7 +21,7 @@ Classification key: VERIFIED_AT_SNAPSHOT / PARTIAL / UNVERIFIED / UNSUPPORTED.
 
 ## Archived October 4, 2026 evidence (not this poster's current metric row)
 
-Code `008775c8878cc70c50247baa223da3256e093316`, [run 37184196303](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/37184196303): **723 passed, 81.91% statement coverage, 55 named prompt-injection signatures**. These numbers remain historical and must not be paired with the current CI values as one run.
+Code `008775c8878cc70c50247baa223da3256e093316`, [run 37184196303](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/37184196303): **723 passed, 81.91% statement coverage, 55 named prompt-injection signatures**. These numbers remain historical and must not be paired with the October 14 CI values as one run.
 
 ## Poster policy
 
