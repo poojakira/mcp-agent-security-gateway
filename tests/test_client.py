@@ -34,7 +34,7 @@ def test_gateway_client_sends_api_key() -> None:
         "Response",
         (),
         {
-            "read": lambda self: b'{"allowed": true}',
+            "read": lambda self, size=-1: b'{"allowed": true}'[:size if size >= 0 else None],
             "__enter__": lambda self: self,
             "__exit__": lambda self, *args: None,
         },
@@ -113,5 +113,69 @@ def test_guard_blocks_before_tool_execution() -> None:
         return "sent"
 
     with pytest.raises(ToolBlocked):
-        send_email(server_id="postmark", to="user@example.com")
+        send_email(server_id="postmark", to="recipient@example.invalid")
     assert ran == []
+
+
+@pytest.mark.parametrize("fail_closed", [True, False])
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{}', b'[]', b'{"allowed": "false"}', b'{"allowed": 1}',
+        b'{"allowed": null}', b'{"allowed": []}', b'not-json', b'\xff',
+        b'{"allowed": false, "allowed": true}',
+    ],
+)
+def test_malformed_verdict_always_blocks(fail_closed, body):
+    with patch("mcp_monitor.client.urllib.request.urlopen", return_value=BytesIO(body)):
+        verdict = GatewayClient(fail_closed=fail_closed).scan({})
+    assert verdict["allowed"] is False
+    assert verdict["protocol_error"] == "invalid_gateway_verdict"
+
+
+@pytest.mark.parametrize("fail_closed", [True, False])
+def test_gateway_response_read_is_bounded(fail_closed):
+    from mcp_monitor.client import _MAX_VERDICT_BYTES
+
+    class TrackedResponse(BytesIO):
+        def read(self, size=-1):
+            assert size == _MAX_VERDICT_BYTES + 1
+            return super().read(size)
+
+    body = b'{"allowed":true,"padding":"' + b'x' * _MAX_VERDICT_BYTES + b'"}'
+    with patch("mcp_monitor.client.urllib.request.urlopen", return_value=TrackedResponse(body)):
+        verdict = GatewayClient(fail_closed=fail_closed).scan({})
+    assert verdict["allowed"] is False
+    assert verdict["protocol_error"] == "invalid_gateway_verdict"
+
+
+@pytest.mark.parametrize("allowed", ["false", 1, [], None, False])
+def test_guard_requires_exact_true(allowed):
+    client = GatewayClient()
+    ran = []
+
+    @client.guard
+    def tool(**kwargs):
+        ran.append(kwargs)
+
+    with patch.object(client, "scan", return_value={"allowed": allowed}):
+        with pytest.raises(ToolBlocked):
+            tool(server_id="example", text="example")
+    assert not ran
+
+
+def test_guard_refuses_uninspected_positional_arguments():
+    client = GatewayClient()
+    ran = []
+
+    @client.guard
+    def tool(value, *, server_id):
+        ran.append(value)
+
+    with patch.object(client, "scan", return_value={"allowed": True}) as scan:
+        with pytest.raises(TypeError, match="keyword-only"):
+            tool("example", server_id="example")
+        scan.assert_not_called()
+        tool(value="example", server_id="example")
+        assert scan.call_args.args[0]["arguments"] == {"value": "example"}
+    assert ran == ["example"]
