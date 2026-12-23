@@ -45,7 +45,10 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -q ruff==${{ env.RUFF_VERSION }} pyright==${{ env.PYRIGHT_VERSION }} bandit==${{ env.BANDIT_VERSION }} pip-audit==${{ env.PIP_AUDIT_VERSION }}
-          pip install -e ".[dev]" 2>&1 | tail -5
+          pip install -e ".[dev]"
+
+      - name: Verify CI install failure propagation
+        run: python .github/scripts/test_ci_install_failure.py
 
       - name: Lint with Ruff
         run: ruff check src/ tests/ poster/render_poster.py scripts/recruiter_demo.py --output-format=github
@@ -121,7 +124,7 @@ jobs:
             pip install -e ".[dev,attack]"
           else
             pip install -e ".[dev]"
-          fi 2>&1 | tail -5
+          fi
 
       - name: Run tests with coverage
         run: |
@@ -264,7 +267,7 @@ jobs:
             pip install -e ".[dev,attack]"
           else
             pip install -e ".[dev]"
-          fi 2>&1 | tail -5
+          fi
       - name: Run Pyright
         run: |
           if [ -d "attack-v19-core" ]; then
