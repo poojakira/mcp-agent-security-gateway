@@ -43,8 +43,9 @@ Ask these in order. Stop at the first "yes".
 2. **Did the product behave correctly, but the user could not tell how to use it?** Documentation or onboarding. Fix the docs and add the case to troubleshooting.
 3. **Is the user's integration path unable to do this, while another path can?** Integration limitation. Point to the other path now; add parity to the roadmap if more than one partner hits it.
 4. **Did a default make the user's correct setup fail?** Consider changing the default. Never change a default to be less secure.
-5. **Is this a capability no path offers?** Evaluate it as a feature using the questions below.
-6. **Otherwise:** defer or decline, and say why in the issue.
+5. **Does a supported capability crash, hang, lose data or give a wrong decision?** Reliability defect. Fix it.
+6. **Is this a capability no path offers?** Evaluate it as a feature using the questions below.
+7. **Otherwise:** defer or decline, and say why in the issue.
 
 ## Evaluating a feature request
 

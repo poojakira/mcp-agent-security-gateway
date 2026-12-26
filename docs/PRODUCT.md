@@ -32,10 +32,11 @@ These are **intended** users. The only external user to date is Cerberus, a secu
 | Egress rules (loopback, private, link-local denied) | Stdio proxy, policy engine | Shipped | Verified Dec 25 (see onboarding guide) |
 | Unsupported MCP methods denied | Stdio proxy (CLI) | Shipped | Verified Dec 25 |
 | Batch all-or-nothing | Stdio proxy | Shipped | Verified Dec 25 |
-| Heuristic detectors (prompt injection, PII, exfiltration) | HTTP control plane, stdio proxy | Shipped; heuristic | Synthetic fixtures only |
+| Prompt-injection detector (heuristic) | Stdio proxy, HTTP control plane | Shipped | Synthetic fixtures only |
+| PII and exfiltration detectors (heuristic) | HTTP control plane only | Shipped | Synthetic fixtures only |
 | Server registration check | HTTP control plane | Shipped | Verified Dec 25 |
 | **Tool allowlist on HTTP path** | HTTP control plane | **Missing** | See PD-004 |
-| Hash-chained audit with HMAC | Both | Shipped | Demo step 5 |
+| Hash-chained audit (HMAC when `MCP_AUDIT_HMAC_KEY` is set) | HTTP control plane writes entries automatically. The stdio proxy does **not** write audit entries; the demo appends them itself | Shipped (HTTP); missing (stdio) | `monitor.py` audit calls; demo step 5 |
 | Privacy-preserving identity telemetry | Library | Shipped | Partner-verified (Cerberus) |
 | OS-level isolation of MCP servers | n/a | **Not implemented** | Release assessment |
 | Full MCP conformance, cancellation, concurrency | n/a | Not verified | Release assessment |
@@ -51,7 +52,7 @@ It is not an endpoint agent, network firewall, DLP product or OS sandbox. It doe
 - F1. Deny any `tools/call` whose tool is not explicitly allowed. *(Met on stdio; not met on HTTP.)*
 - F2. Return a machine-readable reason with every decision. *(Met.)*
 - F3. Never forward a denied call to the server. *(Met on stdio; verified by server receipts.)*
-- F4. Record every decision in a tamper-evident log. *(Met when an HMAC key is set.)*
+- F4. Record every decision in a tamper-evident log. *(Met on HTTP when an HMAC key is set. Not met on stdio: the proxy writes no audit entries.)*
 - F5. Emit per-identity telemetry without raw credentials or addresses. *(Met.)*
 
 **Security**
@@ -118,6 +119,7 @@ Today the main cost for a partner is not a missing protocol feature. It is not k
 | Partner demo and onboarding guide | Partners could not see enforcement working end to end | **Shipped (this change)** | Lowest-cost way to cut integration friction |
 | Issue templates and triage process | Feedback had no structured entry point | **Shipped (this change)** | Needed before asking partners for feedback |
 | Tool authorization on HTTP path (PD-004) | Inconsistent rules between paths | **Planned, next** | Highest security impact per unit of effort |
+| Audit logging in the stdio proxy | Decisions on the enforcing path leave no audit record unless the integrator writes one | Planned | Same rule on both paths; small change using the existing `AuditLog` |
 | Per-tool decision metrics | Operators cannot see which tools are denied and why | Planned | Supports the troubleshooting-time KPI |
 | Shared fingerprint test vector in telemetry docs | Salt mismatches found late | Planned | Direct lesson from Cerberus |
 | Externally anchored audit | Local audit log can be deleted | Deferred | Needs a deployment target to anchor to |
@@ -147,7 +149,7 @@ Today the main cost for a partner is not a missing protocol feature. It is not k
 | Unauthorized execution in controlled tests | Denied calls that appear in server receipts | Receipts with denied tool / denied calls | Demo and acceptance test A3 | 0 / 1 | Must stay 0 | Release blocker if non-zero |
 | Decision path consistency | Requests that get the same decision on stdio and HTTP | Matching / tested requests | New parity test (PD-004) | Known mismatch for denylisted and non-allowlisted tools | 100% | Whether PD-004 is done |
 | Troubleshooting time | Time from a partner's issue to a documented cause | Duration | Issue timestamps | None | None until data exists | Which docs to improve |
-| Audit completeness | Decisions with an audit entry | Entries / decisions | Audit log vs. proxy stats | Demo: 3 / 3 | 100% | Release gate |
+| Audit completeness | Decisions with an audit entry | Entries / decisions | Audit log vs. proxy stats | Stdio proxy alone: 0% (no audit writes). Demo with integrator-written entries: 3 / 3 | 100% | Release gate |
 
 There are no adoption, usage, retention or revenue figures because there are no production users.
 

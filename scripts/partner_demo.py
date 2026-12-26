@@ -12,8 +12,9 @@ Steps
 2. An unauthorized tool call is denied before it reaches the server.
 3. The operator changes policy to allow the second tool.
 4. The same call is now allowed, and the decision explains which rule applied.
-5. Each decision is written to a hash-chained audit log; the chain verifies and
-   a tampered copy fails verification.
+5. The demo writes each decision to a hash-chained audit log; the chain
+   verifies and a tampered copy fails verification. The stdio proxy does not
+   write audit entries itself, so integrators must do this step.
 6. Each routed call produces a partner telemetry event that contains
    fingerprints, never the raw credential or address. Re-sending the same
    logical event produces the same event fingerprint, so a receiver can drop
@@ -256,10 +257,11 @@ def main() -> int:
         print("step_5_audit:", result["step_5_audit"])
         print("step_6_identity_telemetry:", result["step_6_identity_telemetry"])
         print("server_receipts:", result["server_receipts"])
+    status = sys.stderr if args.json else sys.stdout
     if failures:
-        print("FAILED:", *failures, sep="\n  ")
+        print("FAILED:", *failures, sep="\n  ", file=status)
         return 1
-    print("Partner demo invariants passed.")
+    print("Partner demo invariants passed.", file=status)
     return 0
 
 

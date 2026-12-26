@@ -4,7 +4,7 @@
 
 **Decide what an AI agent is allowed to do before it calls a tool.**
 
-AI agents act through tools. If an agent can see a tool, most frameworks let it call it. This gateway sits between the agent and its MCP servers, allows only the tools you list, explains every decision, and keeps a tamper-evident record.
+AI agents act through tools. If an agent can see a tool, most frameworks let it call it. This gateway sits between the agent and its MCP servers, allows only the tools you list, and explains every decision. The HTTP control plane also keeps a tamper-evident audit record; the stdio proxy does not yet.
 
 Maintainer: [Pooja Kiran](https://github.com/poojakira) · [Portfolio](https://poojakira.github.io/Pooja_Kiran_Portfolio_Website/)
 
@@ -37,7 +37,7 @@ The demo routes synthetic calls through the real stdio proxy to a real subproces
 2. A tool that is not allowlisted is denied (`DENY_TOOL_NOT_ALLOWED`) and never reaches the server.
 3. The operator adds the tool to the allowlist.
 4. The same call now runs.
-5. All three decisions are in a hash-chained audit log; an edited copy fails verification.
+5. The demo writes all three decisions to a hash-chained audit log; an edited copy fails verification. (The stdio proxy does not write audit entries on its own.)
 6. Each call produces a partner telemetry event with fingerprints instead of raw credentials and addresses.
 
 A controlled run from a fresh clone to a passing demo took 108.5 seconds on December 25, 2026 (one run, maintainer's machine).
@@ -49,9 +49,9 @@ A controlled run from a fresh clone to a passing demo took 108.5 seconds on Dece
 | Deny tools that are not allowlisted (stdio proxy) | Isolate the MCP server process (not an OS sandbox) |
 | Always deny a built-in list of dangerous tools (stdio proxy) | See traffic that bypasses the gateway |
 | Deny loopback, private and unlisted egress destinations | Guarantee protection against prompt injection (detectors are heuristic) |
-| Deny unsupported MCP methods and whole batches containing a denied call | Apply the tool allowlist on the HTTP control plane ([PD-004](docs/PRODUCT.md#pd-004-dec-2026--next-priority-tool-authorization-on-the-http-path)) |
+| Deny unsupported MCP methods and whole batches containing a denied call | Run PII and exfiltration detectors on the stdio proxy, or apply the tool allowlist on the HTTP control plane ([PD-004](docs/PRODUCT.md#pd-004-dec-2026--next-priority-tool-authorization-on-the-http-path)) |
 | Fail closed on malformed input, detector errors and gateway outages | Rotate or revoke credentials |
-| Record decisions in an HMAC hash chain | Anchor the audit log outside the host |
+| Record decisions in an HMAC hash chain (HTTP control plane) | Write audit entries from the stdio proxy, or anchor the audit log outside the host |
 
 ## For partners and integrators
 

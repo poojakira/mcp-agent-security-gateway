@@ -42,10 +42,15 @@ def _http_server() -> ProductionServer:
         return ProductionServer(config=Config())
 
 
+class AuthorizationGap(AssertionError):
+    """A valid HTTP response allowed a tool that the stdio proxy denies."""
+
+
 def _http_allowed(tool: str) -> bool:
     body = json.dumps({"name": tool, "server_id": SERVER, "arguments": {}}).encode()
     status, result = _http_server()._handle_inspect_call(body, "t" * 32, "s" * 16)
     assert status == 200
+    assert isinstance(result.get("allowed"), bool)
     return result["allowed"]
 
 
@@ -86,7 +91,10 @@ def test_http_rejects_unregistered_server():
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AuthorizationGap,
     reason="PD-004: HTTP control plane does not apply the dangerous-tool denylist yet",
 )
 def test_http_denies_dangerous_tool_like_stdio():
-    assert _http_allowed("shell_exec") is False
+    # Setup, status and response-shape errors raise ordinary exceptions and fail.
+    if _http_allowed("shell_exec"):
+        raise AuthorizationGap("HTTP allowed shell_exec; stdio denies it")

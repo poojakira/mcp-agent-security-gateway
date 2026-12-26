@@ -34,7 +34,7 @@ Expected output ends with `Partner demo invariants passed.` The demo runs the re
 | 2 | `disable_account` is not on the allowlist | `allowed=False`, `reason=DENY_TOOL_NOT_ALLOWED`, `executed_at_server=False` |
 | 3 | The operator adds `disable_account` to the allowlist | `before` and `after` policy sets |
 | 4 | The same call is sent again | `allowed=True`, `executed_at_server=True` |
-| 5 | All three decisions are written to a hash-chained audit log | `chain_intact=True`. A copy with the denied decision edited to "allowed" fails at entry 1 |
+| 5 | The demo writes all three decisions to a hash-chained audit log (the stdio proxy itself does not) | `chain_intact=True`. A copy with the denied decision edited to "allowed" fails at entry 1 |
 | 6 | Each call produces a partner telemetry event | No raw credential or IP address in the events. Re-sending the same logical event reuses its fingerprint |
 
 `server_receipts` lists the calls the server actually executed. It is the ground truth: a denied call must never appear there.
@@ -51,7 +51,18 @@ Use `--json` to see full decisions, audit hashes and the partner event envelope.
 
 If you are unsure, start with the stdio proxy. It is the only path where the gateway itself stops the call.
 
-> **Important difference between the paths (verified December 25, 2026).** The stdio proxy applies the tool allowlist, the dangerous-tool denylist, the server allowlist and egress rules. The HTTP control plane does **not** apply the tool allowlist or the dangerous-tool denylist. It runs the heuristic detectors (prompt injection, PII, exfiltration) and rejects unregistered servers. A request for `shell_exec` on a registered server returns `allowed: true` over HTTP. If you need per-tool authorization, use the stdio proxy, or enforce your own allowlist before calling the HTTP path. This gap is tracked as the first item in the [product roadmap](PRODUCT.md#roadmap).
+> **Important difference between the paths (verified December 25, 2026).**
+>
+> | | Stdio proxy | HTTP control plane |
+> | --- | --- | --- |
+> | Tool allowlist, dangerous-tool denylist | Yes | **No** |
+> | Server allowlist / registration | Yes | Yes |
+> | Egress rules | Yes | No |
+> | Prompt-injection detector | Yes | Yes |
+> | PII and exfiltration detectors | **No** | Yes |
+> | Writes audit entries | **No** | Yes |
+>
+> The HTTP control plane does **not** apply the tool allowlist or the dangerous-tool denylist. A request for `shell_exec` on a registered server returns `allowed: true` over HTTP. If you need per-tool authorization, use the stdio proxy, or enforce your own allowlist before calling the HTTP path. This gap is tracked as the first item in the [product roadmap](PRODUCT.md#roadmap).
 
 ## 4. Configure the stdio proxy
 
@@ -65,7 +76,7 @@ python -m mcp_monitor.proxy.stdio_proxy \
 - `--allow-tool` is repeatable and **required**. Without at least one, the proxy refuses to start (`A downstream command and at least one --allow-tool are required`).
 - Only `initialize`, `ping`, `tools/list`, `tools/call` and two notifications are forwarded. Every other method, such as `resources/read`, is denied with code `-32001`.
 - A built-in denylist (for example `shell_exec`, `delete_file`, `assume_role`) is always denied, even if you allowlist it.
-- `--allow-egress-host` permits a destination host when a tool argument contains a `url` or `host`. Loopback, private and link-local addresses are denied.
+- `--allow-egress-host` permits a destination host when a tool argument contains a `url` or `host`. Hosts not on the list are denied. Loopback, private and link-local addresses are denied **unless you list them explicitly**, so never add `127.0.0.1`, `localhost` or `169.254.169.254` unless you intend to allow that destination.
 - A batch is all-or-nothing. If any call in a batch is denied, none of them are forwarded.
 - Tool calls are rate limited to 300 per minute by default.
 - Setting `MCP_ENV=production` makes the proxy refuse to start. That is intentional: it cannot isolate the host, so it is not approved for production.
@@ -88,7 +99,12 @@ python -c "from mcp_monitor.production.server import run_server; run_server()"
 **Python client example**
 
 ```python
+import logging
+import os
+
 from mcp_monitor.client import GatewayClient, ToolBlocked
+
+log = logging.getLogger(__name__)
 
 gw = GatewayClient("http://127.0.0.1:8080", api_key=os.environ["MCP_API_KEY"])
 
@@ -197,7 +213,7 @@ Run these against your own environment. Record results in your onboarding notes.
 - **Partial MCP coverage.** Methods other than the six listed in section 4 are denied, not supported. Full MCP conformance, cancellation and concurrency are not verified.
 - **Heuristic detection.** Prompt-injection and data-exfiltration checks have false positives and false negatives. They are not universal protection.
 - **No credential lifecycle.** Key rotation and revocation are manual.
-- **Audit custody.** The audit chain detects edits when an HMAC key is set, but the log is stored locally. It is not anchored to an external system.
+- **Audit coverage and custody.** The stdio proxy writes no audit entries; integrators must record decisions themselves (as the demo does). The HTTP path writes entries, and the chain detects edits when `MCP_AUDIT_HMAC_KEY` is set. Logs are stored locally and are not anchored to an external system.
 - **Release status.** The latest reviewed release assessment is **PARTIAL**, and the stdio proxy refuses to start in production mode. No production deployment is approved.
 
 ## 11. Feedback and escalation
