@@ -17,6 +17,7 @@ def run_install(job, has_core, fail_arg):
                   if s.get("name") == "Install dependencies")
     script = re.sub(r"\$\{\{\s*env\.[A-Z_]+\s*\}\}", "0.0.0", script)
     stub = r'''
+attack-v19-download() { echo "download"; }
 pip() {
   printf 'pip %s\n' "$*"
   for arg in "$@"; do
@@ -40,14 +41,13 @@ class InstallFailureTests(unittest.TestCase):
     def test_failure_propagates(self):
         cases = [("lint-and-typecheck", False, ".[dev]")]
         for job in ("test", "typecheck"):
-            cases += [(job, False, ".[dev]"), (job, True, "./attack-v19-core"),
-                      (job, True, ".[dev,attack]")]
+            cases += [(job, False, ".[dev,attack]"), (job, True, ".[dev,attack]")]
         for job, has_core, fail_arg in cases:
             with self.subTest(job=job, has_core=has_core, fail_arg=fail_arg):
                 result = run_install(job, has_core, fail_arg)
                 self.assertEqual(result.returncode, 23, result.stdout + result.stderr)
-                if fail_arg == "./attack-v19-core":
-                    self.assertNotIn("pip install -e .[dev,attack]", result.stdout)
+                if job != "lint-and-typecheck":
+                    self.assertNotIn("download", result.stdout)
 
     def test_success_preserved(self):
         cases = [("lint-and-typecheck", False)] + [(job, has_core)
@@ -56,7 +56,7 @@ class InstallFailureTests(unittest.TestCase):
             with self.subTest(job=job, has_core=has_core):
                 result = run_install(job, has_core, "")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                expected = ".[dev,attack]" if has_core else ".[dev]"
+                expected = ".[dev,attack]" if job != "lint-and-typecheck" else ".[dev]"
                 self.assertIn("pip install -e " + expected, result.stdout)
 
 
