@@ -58,6 +58,7 @@ A controlled run from a fresh clone to a passing demo took 108.5 seconds on Dece
 - [Partner onboarding guide](docs/PARTNER_ONBOARDING.md): integration paths, configuration, sample requests, reason codes, acceptance tests, troubleshooting.
 - [Product brief](docs/PRODUCT.md): problem, users, requirements, decisions, roadmap, metrics.
 - [Feedback and triage](docs/PARTNER_FEEDBACK.md): how to report problems and how they are prioritized.
+- [Secure AI Agent Partner Enablement Lab](labs/partner_enablement/README.md): an identity-investigation agent with human approval for sensitive actions, plus rules for diagnosing partner failures. Local, synthetic data and a **simulated** Microsoft Sentinel/Graph connector.
 - Security issues: private advisory only, see [SECURITY.md](SECURITY.md).
 
 ## Engineering details

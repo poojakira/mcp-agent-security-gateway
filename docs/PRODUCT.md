@@ -116,8 +116,10 @@ Today the main cost for a partner is not a missing protocol feature. It is not k
 
 | Item | Problem it solves | State | Rationale |
 | --- | --- | --- | --- |
-| Partner demo and onboarding guide | Partners could not see enforcement working end to end | **Shipped (this change)** | Lowest-cost way to cut integration friction |
-| Issue templates and triage process | Feedback had no structured entry point | **Shipped (this change)** | Needed before asking partners for feedback |
+| Partner demo and onboarding guide | Partners could not see enforcement working end to end | **Shipped** | Lowest-cost way to cut integration friction |
+| Issue templates and triage process | Feedback had no structured entry point | **Shipped** | Needed before asking partners for feedback |
+| Partner enablement lab (simulated Microsoft connector) | Partners cannot tell enablement gaps from product gaps; sensitive actions need human approval | **Shipped (local prototype)** | See [labs/partner_enablement](../labs/partner_enablement/README.md) |
+| Built-in approval step for sensitive tools | The lab implements approval outside the gateway | Planned | Every partner would otherwise rebuild it |
 | Tool authorization on HTTP path (PD-004) | Inconsistent rules between paths | **Planned, next** | Highest security impact per unit of effort |
 | Audit logging in the stdio proxy | Decisions on the enforcing path leave no audit record unless the integrator writes one | Planned | Same rule on both paths; small change using the existing `AuditLog` |
 | Per-tool decision metrics | Operators cannot see which tools are denied and why | Planned | Supports the troubleshooting-time KPI |
