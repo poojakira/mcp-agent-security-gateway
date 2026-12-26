@@ -10,6 +10,7 @@ receipts file passed as its only argument.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -42,7 +43,14 @@ def main() -> int:
             name = params.get("name")
             with receipts.open("a", encoding="utf-8") as handle:
                 handle.write(
-                    json.dumps({"executed": name, "arguments": params.get("arguments", {})}) + "\n"
+                    json.dumps(
+                        {
+                            "executed": name,
+                            "id": message["id"],
+                            "session": os.environ["GATEWAY_RECEIPT_SESSION"],
+                        }
+                    )
+                    + "\n"
                 )
             result = {"content": [{"type": "text", "text": f"synthetic {name} executed"}]}
         else:

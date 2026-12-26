@@ -866,7 +866,7 @@ class TestProductionServer:
         assert "risk_score" in result
 
     def test_shadow_mode(self):
-        """Shadow mode always returns allowed=True."""
+        """Shadow mode cannot grant access to an unknown server."""
         server = self._make_server(MCP_SHADOW_MODE="true")
         tool_call = {
             "name": "execute_command",
@@ -876,7 +876,7 @@ class TestProductionServer:
         body = json.dumps(tool_call).encode("utf-8")
         status, result = server._handle_inspect_call(body, "t1", "s1")
         assert status == 200
-        assert result["allowed"] is True
+        assert result["allowed"] is False
         assert result.get("shadow_mode") is True
 
     def test_inspect_route_requires_api_key(self):

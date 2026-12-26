@@ -142,6 +142,27 @@ python -m mcp_monitor.siem.attack_simulations --scenario all
 # Navigate to: Security > Alerts
 ```
 
+### Interpreting the local inspection run
+
+The runner targets `http://127.0.0.1:8080/api/scan` by default. Clear stale
+`MCP_GATEWAY_URL` overrides before starting. Only send a disposable lab key to
+your own trusted local listener. No tool is invoked by this inspection endpoint.
+
+The separate lab Compose file grants the following synthetic calls for inspection.
+
+| Registered label | Tool names |
+| --- | --- |
+| filesystem | `tools.list`, `file.read` |
+| processor | `text.process`, `document.summarize`, `data.decode` |
+| postmark | `email.send` |
+
+The synthetic `filesystem` listing request should be allowed. An unexpected policy
+denial on this baseline means the run is inconclusive. Check the endpoint, key
+and Compose environment, then recreate the gateway. Other servers, writes and
+commands stay ungranted. A policy denial cannot prove detector performance, so
+the full catalog can report inconclusive steps and exit nonzero. Keep these
+restrictions in place. Do not copy synthetic grants to a real deployment.
+
 ### Run without Docker (tests only)
 
 ```bash

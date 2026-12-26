@@ -37,7 +37,7 @@ The demo routes synthetic calls through the real stdio proxy to a real subproces
 2. A tool that is not allowlisted is denied (`DENY_TOOL_NOT_ALLOWED`) and never reaches the server.
 3. The operator adds the tool to the allowlist.
 4. The same call now runs.
-5. The demo writes all three decisions to a hash-chained audit log; an edited copy fails verification. (The stdio proxy does not write audit entries on its own.)
+5. The proxy records three decisions and two downstream outcomes. An edited copy fails verification.
 6. Each call produces a partner telemetry event with fingerprints instead of raw credentials and addresses.
 
 A controlled run from a fresh clone to a passing demo took 108.5 seconds on December 25, 2026 (one run, maintainer's machine).
@@ -46,12 +46,12 @@ A controlled run from a fresh clone to a passing demo took 108.5 seconds on Dece
 
 | Does | Does not |
 | --- | --- |
-| Deny tools that are not allowlisted (stdio proxy) | Isolate the MCP server process (not an OS sandbox) |
-| Always deny a built-in list of dangerous tools (stdio proxy) | See traffic that bypasses the gateway |
+| Deny tools that are not allowlisted (stdio and HTTP) | Isolate the MCP server process (not an OS sandbox) |
+| Always deny a built-in list of dangerous tools (stdio and HTTP) | See traffic that bypasses the gateway |
 | Deny loopback, private and unlisted egress destinations | Guarantee protection against prompt injection (detectors are heuristic) |
-| Deny unsupported MCP methods and whole batches containing a denied call | Run PII and exfiltration detectors on the stdio proxy, or apply the tool allowlist on the HTTP control plane ([PD-004](docs/PRODUCT.md#pd-004-dec-2026--next-priority-tool-authorization-on-the-http-path)) |
+| Deny unsupported MCP methods and whole batches containing a denied call | Run PII and exfiltration detectors on the stdio proxy, or control external HTTP clients |
 | Fail closed on malformed input, detector errors and gateway outages | Rotate or revoke credentials |
-| Record decisions in an HMAC hash chain (HTTP control plane) | Write audit entries from the stdio proxy, or anchor the audit log outside the host |
+| Record decisions on both paths with HMAC when configured | Anchor the audit log outside the host |
 
 ## For partners and integrators
 
@@ -68,7 +68,7 @@ A controlled run from a fresh clone to a passing demo took 108.5 seconds on Dece
 | Layer | Responsibility |
 | --- | --- |
 | Request boundary | Parse and normalize JSON-RPC; reject malformed or duplicate-key input. |
-| Authorization | Stdio proxy: evaluate the tool allowlist, dangerous-tool denylist, server allowlist and egress policy. HTTP control plane: server registration only (see PD-004). |
+| Authorization | Stdio proxy: evaluate the tool allowlist, dangerous-tool denylist, server allowlist and egress policy. HTTP inspection uses the same policy engine with explicit per-server grants. |
 | Inspection | Identify heuristic injection, sensitive-data and egress signals. |
 | Execution | Route permitted calls over supported integrations; deny disallowed calls before downstream invocation. |
 | Evidence | Record hash-chained audit, write-ahead logging, traces and metrics. |
@@ -93,7 +93,9 @@ allow / block decision  (fail-closed on detector/circuit-breaker error)
 downstream MCP server or integrating application
 ```
 
-Enforcement depends on the integration path: the Python wrapper raises `ToolBlocked` when the control plane returns `allowed=false`; the stdio proxy rejects malformed/duplicate-key JSON and blocks disallowed batched calls. The HTTP control plane does not apply the tool allowlist or dangerous-tool denylist.
+Enforcement depends on the integration path: the Python wrapper raises `ToolBlocked` when the control plane returns `allowed=false`; the stdio proxy rejects malformed/duplicate-key JSON and blocks disallowed batched calls. HTTP inspection returns a policy decision. Only the caller can enforce that decision on its own external tools.
+
+Configure HTTP inspection with both `MCP_ALLOWED_SERVERS=identity-tools` and `MCP_TOOL_ALLOWLIST='{"identity-tools":["lookup_account"]}'`. Registering a server grants no tools. See [the integration contract](docs/PARTNER_ONBOARDING.md) for audit paths, troubleshooting and acceptance tests.
 
 ## Quick start
 

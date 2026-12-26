@@ -26,10 +26,16 @@ The three enforced controls (matching the Rego bundle):
 from __future__ import annotations
 
 import ipaddress
+import re
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 from urllib.parse import urlparse
+
+
+def valid_tool_name(name: object) -> bool:
+    """Exact, case-sensitive identifiers. Never trim or normalize supplied names."""
+    return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", name) is not None
 
 
 class ReasonCode(str, Enum):
@@ -155,16 +161,14 @@ class PolicyEngine:
         self.allowed_servers: frozenset[str] = frozenset(allowed_servers)
         if allowed_tools is not None and (
             not isinstance(allowed_tools, set | frozenset)
-            or any(not isinstance(name, str) or not name for name in allowed_tools)
+            or any(not valid_tool_name(name) for name in allowed_tools)
         ):
             raise ValueError("allowed_tools must be a trusted set of nonempty tool names")
         self.allowed_tools: frozenset[str] | None = (
             frozenset(allowed_tools) if allowed_tools is not None else None
         )
         self.allowed_egress_hosts: frozenset[str] = frozenset(allowed_egress_hosts or set())
-        self.dangerous_tools: frozenset[str] = (
-            frozenset(dangerous_tools) if dangerous_tools is not None else DEFAULT_DANGEROUS_TOOLS
-        )
+        self.dangerous_tools: frozenset[str] = DEFAULT_DANGEROUS_TOOLS.union(dangerous_tools or ())
 
     # ------------------------------------------------------------------
     # Public API
@@ -183,6 +187,26 @@ class PolicyEngine:
                 if isinstance(tool_call, PolicyInput)
                 else PolicyInput.from_tool_call(tool_call)
             )
+            if (
+                not valid_tool_name(pi.tool_name)
+                or not isinstance(pi.server_id, str)
+                or not pi.server_id
+                or not isinstance(pi.arguments, dict)
+            ):
+                raise ValueError("invalid tool, server or arguments")
+            destinations = [
+                value
+                for value in [
+                    pi.egress_destination,
+                    *(pi.arguments.get(key) for key in ("url", "host", "endpoint", "target")),
+                ]
+                if value is not None
+            ]
+            if (
+                any(not isinstance(value, str) or not value.strip() for value in destinations)
+                or len(set(destinations)) > 1
+            ):
+                raise ValueError("invalid or ambiguous destination")
         except Exception as exc:  # noqa: BLE001 - fail closed on any parse error
             return PolicyDecision(
                 allowed=False,
@@ -257,9 +281,16 @@ class PolicyEngine:
             return None
         # If it looks like a URL, parse it.
         if "://" in dest:
-            parsed = urlparse(dest)
-            host = parsed.hostname
-            return host or None
+            try:
+                parsed = urlparse(dest)
+                if parsed.username is not None or parsed.password is not None:
+                    return None
+                # Accessing port also validates its syntax and range.
+                if parsed.port == 0:
+                    return None
+                return parsed.hostname or None
+            except ValueError:
+                return None
         # Bare host[:port] form.
         # Strip a trailing :port if present (but keep IPv6 literals intact).
         if dest.startswith("["):  # IPv6 literal e.g. [::1]:8080

@@ -210,7 +210,13 @@ class TestStdioMCPProxy:
                 ).encode(),
             ]
         )
+        from mcp_monitor.policy.policy_engine import PolicyEngine
+
         proxy = StdioMCPProxy(
+            policy_engine=PolicyEngine(
+                allowed_servers={"local"},
+                allowed_tools={"read_file", "write_file", "execute", "run"},
+            ),
             command=["npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
             transport=transport,
         )

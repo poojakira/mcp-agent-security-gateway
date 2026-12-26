@@ -12,9 +12,7 @@ Steps
 2. An unauthorized tool call is denied before it reaches the server.
 3. The operator changes policy to allow the second tool.
 4. The same call is now allowed, and the decision explains which rule applied.
-5. The demo writes each decision to a hash-chained audit log; the chain
-   verifies and a tampered copy fails verification. The stdio proxy does not
-   write audit entries itself, so integrators must do this step.
+5. The proxy records decisions and correlated outcomes automatically.
 6. Each routed call produces a partner telemetry event that contains
    fingerprints, never the raw credential or address. Re-sending the same
    logical event produces the same event fingerprint, so a receiver can drop
@@ -79,29 +77,24 @@ async def _run_with_policy(allowed_tools: set[str], calls, receipts: Path, audit
         [sys.executable, str(FIXTURE), str(receipts)],
         server_id=SERVER_ID,
         policy_engine=engine,
+        audit_log=audit,
         strict_mcp_methods=True,
     )
     await proxy.start()
     results = []
     try:
         for request_id, tool, account in calls:
-            before = len(_receipts(receipts))
             response = await _send(proxy, _call(request_id, tool, account))
-            executed = len(_receipts(receipts)) > before
-            explanation = engine.evaluate({"name": tool, "server_id": SERVER_ID, "arguments": {}})
-            entry = audit.append(
-                "tool_call_decision",
-                {
-                    "request_id": request_id,
-                    "tool": tool,
-                    "server_id": SERVER_ID,
-                    "allowed": "result" in response,
-                    "reason_code": explanation.reason_code.value,
-                    "matched_rule": explanation.matched_rule,
-                    "policy_allowed_tools": sorted(allowed_tools),
-                    "executed_at_server": executed,
-                },
+            evidence = audit.tail(1)[0].data
+            candidates = receipts.read_text().splitlines() if receipts.exists() else []
+            executed = any(
+                receipt["executed"] == tool
+                and receipt["session"] == evidence["session"]
+                and audit.receipt_tag(receipt["session"], receipt["id"]) in evidence["request_tags"]
+                for receipt in map(json.loads, candidates)
             )
+            explanation = engine.evaluate({"name": tool, "server_id": SERVER_ID, "arguments": {}})
+            entry = audit.tail(1)[0]
             event = telemetry.build_event(
                 ts=telemetry.iso8601_utc(),
                 credential=AGENT_CREDENTIAL,
@@ -155,7 +148,7 @@ def run_demo() -> dict:
         chain_ok, broken_at = audit.verify_chain()
         lines = audit_path.read_text().splitlines()
         tampered = json.loads(lines[1])
-        tampered["data"]["allowed"] = True  # pretend the denied call was allowed
+        tampered["data"]["execution"] = "forged"
         lines[1] = json.dumps(tampered)
         forged = Path(tmp) / "audit-tampered.jsonl"
         forged.write_text("\n".join(lines) + "\n")
@@ -220,8 +213,8 @@ def check(result: dict) -> list[str]:
     if result["server_receipts"] != ["lookup_account", "disable_account"]:
         failures.append("server must have executed exactly the two allowed calls")
     audit = result["step_5_audit"]
-    if not audit["chain_intact"] or audit["entries"] != 3:
-        failures.append("audit chain must verify with three entries")
+    if not audit["chain_intact"] or audit["entries"] != 5:
+        failures.append("audit chain must verify with five entries")
     if audit["tampered_copy_intact"] or audit["tampered_copy_broken_at"] != 1:
         failures.append("tampering with the denied decision must be detected at entry 1")
     tel = result["step_6_identity_telemetry"]
