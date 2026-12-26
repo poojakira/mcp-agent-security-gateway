@@ -48,3 +48,8 @@ jobs:
         env:
           PYTHONPATH: src
         run: python scripts/recruiter_demo.py --check
+
+      - name: Validate partner demo invariants
+        env:
+          PYTHONPATH: src
+        run: python scripts/partner_demo.py --check
