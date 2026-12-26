@@ -1,0 +1,70 @@
+name: Integration problem
+description: Something did not work while integrating the gateway.
+labels: ["triage", "integration"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include API keys, tenant salts, customer names, real account IDs, internal hostnames or real IP addresses. Use placeholders such as `acct-001` or `192.0.2.10`.
+        Security vulnerabilities go to a private advisory, not here.
+  - type: dropdown
+    id: role
+    attributes:
+      label: Your role
+      options: [AI agent developer, Application security engineer, Platform engineer, Technology partner, Other]
+    validations: {required: true}
+  - type: input
+    id: objective
+    attributes:
+      label: Integration objective
+      description: What are you trying to achieve?
+    validations: {required: true}
+  - type: dropdown
+    id: path
+    attributes:
+      label: Integration path
+      options: [Stdio proxy, HTTP control plane, Python client (GatewayClient), Identity telemetry, Partner demo, Not sure]
+    validations: {required: true}
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, gateway commit (git rev-parse --short HEAD)
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Commands and requests, with secrets replaced.
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: Expected behavior}
+    validations: {required: true}
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the reason code or JSON-RPC error code if there was one.
+    validations: {required: true}
+  - type: dropdown
+    id: business
+    attributes:
+      label: Business impact
+      options: [Blocks the integration, Slows the integration, Minor inconvenience]
+    validations: {required: true}
+  - type: dropdown
+    id: security
+    attributes:
+      label: Security impact
+      options: [A call ran that should have been denied, A call was denied that should have run, No security impact, Not sure]
+    validations: {required: true}
+  - type: dropdown
+    id: workaround
+    attributes:
+      label: Workaround available?
+      options: ["Yes", "No"]
+    validations: {required: true}
+  - type: textarea
+    id: suggestion
+    attributes: {label: Suggested improvement}

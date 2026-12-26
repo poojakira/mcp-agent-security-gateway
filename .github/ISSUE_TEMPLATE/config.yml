@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/poojakira/mcp-agent-security-gateway/security/advisories/new
+    about: Do not open a public issue for vulnerabilities. Use a private security advisory.
