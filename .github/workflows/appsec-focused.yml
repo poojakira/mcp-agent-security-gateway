@@ -7,6 +7,8 @@ on:
       - "src/**"
       - "tests/**"
       - ".github/workflows/appsec-focused.yml"
+      - "labs/**"
+      - "scripts/**"
   workflow_dispatch:
 
 permissions:
@@ -53,3 +55,8 @@ jobs:
         env:
           PYTHONPATH: src
         run: python scripts/partner_demo.py --check
+
+      - name: Validate partner enablement lab invariants
+        env:
+          PYTHONPATH: src
+        run: python labs/partner_enablement/lab.py --check
