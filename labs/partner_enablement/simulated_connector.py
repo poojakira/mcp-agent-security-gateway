@@ -21,17 +21,54 @@ import json
 import sys
 from pathlib import Path
 
+
+def _schema(properties: dict, required: list[str] | None = None) -> dict:
+    return {"type": "object", "properties": properties, "required": required or []}
+
+
+_STR = {"type": "string"}
+_INT = {"type": "integer", "minimum": 1}
 TOOLS = [
-    {"name": "ListIncidents", "description": "SIMULATED Sentinel triage: list incidents"},
-    {"name": "GetIncidentById", "description": "SIMULATED Sentinel triage: get one incident"},
-    {"name": "ListAlerts", "description": "SIMULATED Sentinel triage: list alerts"},
-    {"name": "GetAlertByID", "description": "SIMULATED Sentinel triage: get one alert"},
+    {
+        "name": "ListIncidents",
+        "description": "SIMULATED Sentinel triage: list incidents",
+        "inputSchema": _schema({"Severity": _STR, "Status": _STR, "top": _INT}),
+    },
+    {
+        "name": "GetIncidentById",
+        "description": "SIMULATED Sentinel triage: get one incident",
+        "inputSchema": _schema(
+            {"incidentID": _STR, "includeAlertsData": {"type": "boolean"}}, ["incidentID"]
+        ),
+    },
+    {
+        "name": "ListAlerts",
+        "description": "SIMULATED Sentinel triage: list alerts",
+        "inputSchema": _schema({"Severity": _STR, "status": _STR, "top": _INT}),
+    },
+    {
+        "name": "GetAlertByID",
+        "description": "SIMULATED Sentinel triage: get one alert",
+        "inputSchema": _schema({"AlertID": _STR}, ["AlertID"]),
+    },
     {
         "name": "ListUserRelatedAlerts",
-        "description": "SIMULATED Sentinel triage: alerts for a user",
+        "description": "SIMULATED Sentinel triage: alerts for a user account ID or UPN",
+        "inputSchema": _schema({"ID": _STR}, ["ID"]),
     },
-    {"name": "DisableUserAccount", "description": "SIMULATED Graph: set accountEnabled=false"},
+    {
+        "name": "DisableUserAccount",
+        "description": "SIMULATED Graph: set accountEnabled=false",
+        "inputSchema": _schema({"userPrincipalName": _STR}, ["userPrincipalName"]),
+    },
 ]
+
+
+def _top(args: dict) -> int:
+    value = args.get("top", 50)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("top must be a positive integer")
+    return value
 
 
 def handle(name: str, args: dict, data: dict, state_path: Path) -> dict:
@@ -44,7 +81,7 @@ def handle(name: str, args: dict, data: dict, state_path: Path) -> dict:
             items = data["incidents"]
             if args.get("Severity"):
                 items = [i for i in items if i["severity"] == args["Severity"]]
-            return {"value": items[: int(args.get("top", 50))]}
+            return {"value": items[: _top(args)]}
         if name == "GetIncidentById":
             match = [i for i in data["incidents"] if i["id"] == args.get("incidentID")]
             if not match:
@@ -56,17 +93,21 @@ def handle(name: str, args: dict, data: dict, state_path: Path) -> dict:
                 ]
             return incident
         if name == "ListAlerts":
-            return {"value": data["alerts"][: int(args.get("top", 50))]}
+            return {"value": data["alerts"][: _top(args)]}
         if name == "GetAlertByID":
             match = [a for a in data["alerts"] if a["id"] == args.get("AlertID")]
             if not match:
                 raise LookupError("alert not found")
             return match[0]
         if name == "ListUserRelatedAlerts":
-            user = args.get("ID")
+            supplied = args.get("ID")
+            by_id = {u["id"]: u["userPrincipalName"] for u in data["users"]}
+            upn = by_id.get(supplied, supplied)
             return {
                 "value": [
-                    a for a in data["alerts"] if any(e["value"] == user for e in a["evidence"])
+                    a
+                    for a in data["alerts"]
+                    if any(e["type"] == "user" and e["value"] == upn for e in a["evidence"])
                 ]
             }
         if name == "DisableUserAccount":
@@ -107,7 +148,7 @@ def main() -> int:
             else:
                 result = {}
             response = {"jsonrpc": "2.0", "id": message["id"], "result": result}
-        except LookupError as exc:
+        except (LookupError, ValueError, TypeError) as exc:
             response = {
                 "jsonrpc": "2.0",
                 "id": message["id"],

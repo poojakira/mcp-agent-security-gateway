@@ -42,6 +42,10 @@ READ_TOOLS = frozenset(
     {"ListIncidents", "GetIncidentById", "ListAlerts", "GetAlertByID", "ListUserRelatedAlerts"}
 )
 SENSITIVE_TOOLS = frozenset({"DisableUserAccount"})
+# 11 tool decisions (2 investigate, 1 direct, 1 pending, 1 approved, 1 reused,
+# 1 rejected, 4 troubleshooting) + 2 approval requests + 1 self-approval
+# rejection + 2 approval decisions.
+EXPECTED_AUDIT_ENTRIES = 16
 
 
 # ---------------------------------------------------------------------------
@@ -77,6 +81,15 @@ def diagnose(
     reason code, tool inventory, integration path), so a partner engineer and a
     product manager reach the same classification from the same log line.
     """
+    result = response.get("result")
+    if isinstance(result, dict) and result.get("isError"):
+        text = " ".join(c.get("text", "") for c in result.get("content", []) if isinstance(c, dict))
+        return Diagnosis(
+            "enablement_gap",
+            f"Tool ran and reported an error: {text}".strip(),
+            "Check parameter names and values against the tool contract.",
+            None,
+        )
     if "result" in response:
         return None
     error = response.get("error", {})
@@ -165,7 +178,38 @@ class Lab:
             else {"disabled": [], "calls": []}
         )
 
-    async def call(self, allowed: set[str], tool: str, arguments: dict, *, actor: str) -> dict:
+    async def call(
+        self,
+        allowed: set[str],
+        tool: str,
+        arguments: dict,
+        *,
+        actor: str,
+        approval: dict | None = None,
+    ) -> dict:
+        """Route one tool call through the gateway.
+
+        Sensitive tools are always removed from ``allowed``. A sensitive tool is
+        added back only for an approved, unused ticket that matches this tool and
+        these arguments, and the ticket is consumed before forwarding.
+        """
+        allowed = set(allowed) - set(SENSITIVE_TOOLS)
+        approval_note = None
+        if tool in SENSITIVE_TOOLS and approval is not None:
+            if (
+                approval.get("status") == "approved"
+                and not approval.get("used")
+                and approval.get("tool") == tool
+                and approval.get("arguments") == arguments
+            ):
+                approval["used"] = True
+                allowed.add(tool)
+                approval_note = approval["id"]
+            else:
+                approval_note = (
+                    f"refused:{approval.get('id')}:{approval.get('status')}"
+                    f":used={bool(approval.get('used'))}"
+                )
         engine = PolicyEngine(allowed_servers={SERVER_ID}, allowed_tools=allowed)
         proxy = StdioMCPProxy(
             [sys.executable, str(CONNECTOR), str(FIXTURE), str(self.state_path)],
@@ -186,15 +230,24 @@ class Lab:
         finally:
             await proxy.stop()
         decision = engine.evaluate({"name": tool, "server_id": SERVER_ID, "arguments": arguments})
+        result = response.get("result")
+        if not decision.allowed:
+            outcome = "denied_by_gateway"
+        elif "error" in response or (isinstance(result, dict) and result.get("isError")):
+            outcome = "connector_error"
+        else:
+            outcome = "success"
         self.audit.append(
             "agent_tool_decision",
             {
                 "actor": actor,
                 "tool": tool,
                 "arguments": arguments,
-                "allowed": "result" in response,
+                "authorized": decision.allowed,
                 "reason_code": decision.reason_code.value,
                 "matched_rule": decision.matched_rule,
+                "outcome": outcome,
+                "approval": approval_note,
             },
         )
         return response
@@ -281,6 +334,14 @@ async def _scenario(workdir: Path) -> dict:
     ticket = lab.request_approval(
         "DisableUserAccount", {"userPrincipalName": users[0]}, finding["confidence"]
     )
+    # A pending ticket does not unlock the action, even if the caller lists the tool.
+    pending = await lab.call(
+        {"DisableUserAccount"},
+        "DisableUserAccount",
+        ticket["arguments"],
+        actor=agent,
+        approval=ticket,
+    )
     try:
         lab.decide(ticket, approver=agent, approve=True)
         self_approval_blocked = False
@@ -288,12 +349,25 @@ async def _scenario(workdir: Path) -> dict:
         self_approval_blocked = True
     lab.decide(ticket, approver="analyst:sam@example.com", approve=True)
 
-    # 4. Approved action runs with a one-call allowlist scoped to this tool.
+    # 4. The approved ticket unlocks exactly one call. Reuse and rejected tickets fail.
     approved = await lab.call(
-        {"DisableUserAccount"},
+        set(), "DisableUserAccount", ticket["arguments"], actor=agent, approval=ticket
+    )
+    reused = await lab.call(
+        set(), "DisableUserAccount", ticket["arguments"], actor=agent, approval=ticket
+    )
+    rejected_ticket = lab.request_approval(
         "DisableUserAccount",
-        ticket["arguments"],
-        actor=f"{agent} (approved {ticket['id']})",
+        {"userPrincipalName": "it-admin@example.com"},
+        "test: rejected request",
+    )
+    lab.decide(rejected_ticket, approver="analyst:sam@example.com", approve=False)
+    rejected = await lab.call(
+        set(),
+        "DisableUserAccount",
+        rejected_ticket["arguments"],
+        actor=agent,
+        approval=rejected_ticket,
     )
     report["steps"].append(
         {
@@ -301,6 +375,9 @@ async def _scenario(workdir: Path) -> dict:
             "self_approval_blocked": self_approval_blocked,
             "approver": ticket["approver"],
             "allowed": "result" in approved,
+            "pending_ticket_allowed": "result" in pending,
+            "reused_ticket_allowed": "result" in reused,
+            "rejected_ticket_allowed": "result" in rejected,
             "accounts_disabled": list(lab.state()["disabled"]),
         }
     )
@@ -349,6 +426,9 @@ def check(report: dict) -> list[str]:
         failures.append("the agent must not approve its own request")
     if not approved["allowed"] or approved["accounts_disabled"] != ["alex@example.com"]:
         failures.append("approved action must run exactly once on the approved account")
+    for key in ("pending_ticket_allowed", "reused_ticket_allowed", "rejected_ticket_allowed"):
+        if approved.get(key):
+            failures.append(f"{key.removesuffix('_allowed')} must not unlock the sensitive action")
     expected = {
         "typo_in_tool_name": "enablement_gap",
         "tool_not_allowlisted": "enablement_gap",
@@ -362,10 +442,8 @@ def check(report: dict) -> list[str]:
         failures.append("connector must receive exactly one DisableUserAccount call")
     if "shell_exec" in report["connector_calls"]:
         failures.append("dangerous tool must never reach the connector")
-    if report["audit"]["entries"] != 11:
-        failures.append(
-            "expected 11 audit entries (8 tool decisions, request, self-approval rejection, decision)"
-        )
+    if report["audit"]["entries"] != EXPECTED_AUDIT_ENTRIES:
+        failures.append(f"expected {EXPECTED_AUDIT_ENTRIES} audit entries")
     if not report["audit"]["chain_intact"]:
         failures.append("audit chain must verify")
     return failures

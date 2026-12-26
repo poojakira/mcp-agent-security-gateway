@@ -34,10 +34,10 @@ Disabling an account is a sensitive action. A wrong call locks out an employee; 
 | ID | Requirement | How the lab meets it |
 | --- | --- | --- |
 | R1 | The agent investigates with read-only tools only | Standing allowlist contains only the five read tools |
-| R2 | A sensitive action never runs without a named human approval | `DisableUserAccount` is not on the standing allowlist; it runs only with a one-call allowlist after approval |
+| R2 | A sensitive action never runs without a named human approval | `Lab.call` always strips sensitive tools from the caller's allowlist. It adds one back only for an approved, unused ticket that matches the tool and arguments, and consumes the ticket before forwarding. Pending, rejected and reused tickets are refused (tested) |
 | R3 | The agent cannot approve its own request | `decide()` rejects approver == agent identity and audits the attempt |
 | R4 | Findings are explainable | Output lists the alerts used, ATT&CK techniques, recommendation and a stated confidence |
-| R5 | Every decision is auditable | 11 hash-chained entries per run, HMAC-keyed; chain verifies |
+| R5 | Every decision is auditable | 16 hash-chained entries per run, HMAC-keyed; chain verifies. Each tool entry records the gateway authorization (`authorized`, reason code, rule) separately from the connector `outcome` (`success`, `connector_error`, `denied_by_gateway`) |
 | R6 | Denied calls never reach the connector | Connector call log is checked; the denylisted tool, the typo and the non-allowlisted call are absent |
 | R7 | Each partner failure is classified the same way by an engineer and a PM | `diagnose()` uses only evidence the gateway returns |
 
@@ -48,13 +48,16 @@ Disabling an account is a sensitive action. A wrong call locks out an employee; 
 | Investigate | Incident `inc-1001`; affected user `alex@example.com`; techniques T1110.003 (password spraying) and T1078.004 (cloud accounts); two alerts cited |
 | Agent tries to disable the account directly | Denied (`DENY_TOOL_NOT_ALLOWED`); no account disabled; classified **security requirement** |
 | Agent tries to approve itself | Rejected and audited |
+| Pending ticket presented before approval | Refused; account not disabled |
 | Analyst approves | Account disabled exactly once |
+| Same ticket presented again | Refused (already used) |
+| A rejected ticket for another account | Refused; account not disabled |
 | Typo in tool name (`ListIncident`) | Classified **enablement gap**: not a tool the server offers |
 | Tool exists but is not allowlisted | Classified **enablement gap**: configuration |
 | Denylisted tool (`shell_exec`) | Classified **security requirement**; never reached the connector |
 | Unknown alert ID | Classified **enablement gap**: argument value |
 
-Verified by `tests/test_partner_enablement_lab.py` (18 tests, including negative controls that confirm the checks fail when the behavior is broken).
+Verified by `tests/test_partner_enablement_lab.py` (25 tests, including negative controls that confirm the checks fail when the behavior is broken, and connector contract tests for `inputSchema`, malformed arguments and user-ID resolution).
 
 ## Diagnosis rules
 
@@ -65,7 +68,7 @@ Verified by `tests/test_partner_enablement_lab.py` (18 tests, including negative
 | `-32001` with `DENY_TOOL_NOT_ALLOWED`, tool exists on the server | Enablement gap | Partner: configuration; platform: clearer docs |
 | `-32001` with `DENY_TOOL_NOT_ALLOWED`, tool not on the server | Enablement gap | Partner: tool name or server |
 | `-32001` "Unsupported MCP method" | Integration limitation | Platform: point to `tools/call`; track parity |
-| `-32602` from the connector | Enablement gap | Partner: argument names or values |
+| `-32602` from the connector, or an MCP `result` with `isError: true` | Enablement gap | Partner: argument names or values |
 | Sensitive tool requested over the HTTP control plane | Missing capability | Platform: PD-004 (HTTP tool authorization) |
 | Anything else | Missing capability (unclassified) | Platform: investigate |
 
@@ -125,17 +128,32 @@ Sources: Microsoft Learn pages on Security Copilot agent development, agent mani
 
 ## Deployment prerequisites (for a real pilot)
 
-1. A Microsoft Entra tenant you are authorized to use, with Defender XDR or Sentinel onboarded to the Defender portal.
-2. Security Copilot capacity (provisioned SCUs or E5/E7 inclusion). SCUs are billed hourly; delete capacity when not testing.
-3. Roles: Security Operator to build and test agents; Security Administrator to create SCUs; Security reader for Sentinel MCP tools; a Copilot owner to allow custom plugin upload.
-4. An Entra identity for the agent with only `User.EnableDisableAccount.All` + `User.Read.All` for the disable action, granted by an administrator.
-5. A test plan that repeats the lab's acceptance checks against the live tools, with synthetic or test accounts only.
-6. A cleanup plan: delete SCU capacity, remove the agent identity and permissions, uninstall the agent.
+Prerequisites depend on which integration option the pilot uses. Do not buy Security Copilot capacity for a pilot that only uses option C or D.
+
+**All options**
+1. A Microsoft Entra tenant you are authorized to use, with test accounts only.
+2. A test plan that repeats this lab's acceptance checks against the live tools.
+3. A cleanup plan for everything below that the pilot creates.
+
+**Option C: agent calls the Sentinel MCP triage collection directly**
+- Defender XDR, Defender for Endpoint, or Sentinel onboarded to the Defender portal.
+- Security reader role to list and invoke tools. Home tenant only; no guest or delegated access.
+- No Security Copilot capacity is listed as a prerequisite for this collection.
+
+**Option D: agent performs the disable action through Microsoft Graph**
+- An Entra identity for the agent (an Agent ID agent identity, or an app registration) granted only `User.EnableDisableAccount.All` + `User.Read.All` by an administrator.
+- Note that disabling privileged accounts needs higher admin role coverage in delegated scenarios.
+- Cleanup: remove the identity and its permissions.
+
+**Option B: partner agent published in Security Copilot**
+- Security Copilot capacity: provisioned SCUs (billed hourly, minimum one) or Microsoft 365 E5/E7 inclusion capacity.
+- Roles: Security Administrator to create SCUs; Security Operator to build and test agents; a Copilot owner to allow custom plugin upload.
+- Cleanup: delete SCU capacity when not testing; uninstall the agent.
 
 ## Limitations
 
 - Simulated connector and synthetic data only. Response shapes are simplified.
 - No authenticated identities; actor and approver are labels.
-- The approval workflow lives in the lab, not in the gateway.
+- The approval check is enforced in the lab's `Lab.call`, not in the gateway. A partner who bypasses `Lab.call` and builds their own allowlist bypasses it. Moving approval into the gateway is backlog item 1.
 - One scripted scenario, written by the person who built the diagnosis rules. That is a fixture test, not an evaluation.
 - No Microsoft service was called, and no Microsoft product deployment experience is claimed.
