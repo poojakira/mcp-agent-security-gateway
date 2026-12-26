@@ -2,20 +2,72 @@
 
 # MCP Agent Security Gateway
 
-**A policy-controlled boundary between agent intent and tool execution.**
+**Decide what an AI agent is allowed to do before it calls a tool.**
 
-AI agents increasingly act on external systems through tool interfaces. This gateway brings explicit request validation, capability authorization, content inspection and evidence collection to MCP/JSON-RPC tool calls. It provides an inline stdio proxy and an HTTP inspection control plane; the integrating application must enforce the returned decision.
+AI agents act through tools. If an agent can see a tool, most frameworks let it call it. This gateway sits between the agent and its MCP servers, allows only the tools you list, explains every decision, and keeps a tamper-evident record.
 
-[Architecture](#system-architecture) · [Quick start](#quick-start) · [Verification](#verification) · [Documentation](#documentation) · [License](LICENSE)
+Maintainer: [Pooja Kiran](https://github.com/poojakira) · [Portfolio](https://poojakira.github.io/Pooja_Kiran_Portfolio_Website/)
 
-Maintainer: [Pooja Kiran](https://github.com/poojakira) · [Engineering portfolio](https://poojakira.github.io/Pooja_Kiran_Portfolio_Website/)
+**Status:** independent product, not commercially released. The latest reviewed release assessment is **PARTIAL**, and the stdio proxy refuses to start in production mode by design. See [release readiness](docs/PRODUCT.md#release-readiness).
 
-## Design principles
+## Who it is for
+
+| You are | You want to |
+| --- | --- |
+| An AI agent developer | Give an agent only the tools it needs |
+| An application security engineer | Approve an agent's tool list and prove later what it did |
+| A platform engineer | Put one control in front of many agents and servers |
+| A technology partner | Receive per-identity agent telemetry without raw secrets |
+
+These are intended users. The one external integration so far was a test integration with Cerberus, a security startup (Sep–Oct 2026). It verified identity attribution and replay handling, not detection quality or production use.
+
+## Try it in two minutes
+
+```bash
+git clone https://github.com/poojakira/mcp-agent-security-gateway.git
+cd mcp-agent-security-gateway
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install -e .
+python scripts/partner_demo.py
+```
+
+The demo routes synthetic calls through the real stdio proxy to a real subprocess MCP server:
+
+1. An allowlisted tool runs.
+2. A tool that is not allowlisted is denied (`DENY_TOOL_NOT_ALLOWED`) and never reaches the server.
+3. The operator adds the tool to the allowlist.
+4. The same call now runs.
+5. All three decisions are in a hash-chained audit log; an edited copy fails verification.
+6. Each call produces a partner telemetry event with fingerprints instead of raw credentials and addresses.
+
+A controlled run from a fresh clone to a passing demo took 108.5 seconds on December 25, 2026 (one run, maintainer's machine).
+
+## What it does and does not do
+
+| Does | Does not |
+| --- | --- |
+| Deny tools that are not allowlisted (stdio proxy) | Isolate the MCP server process (not an OS sandbox) |
+| Always deny a built-in list of dangerous tools (stdio proxy) | See traffic that bypasses the gateway |
+| Deny loopback, private and unlisted egress destinations | Guarantee protection against prompt injection (detectors are heuristic) |
+| Deny unsupported MCP methods and whole batches containing a denied call | Apply the tool allowlist on the HTTP control plane ([PD-004](docs/PRODUCT.md#pd-004-dec-2026--next-priority-tool-authorization-on-the-http-path)) |
+| Fail closed on malformed input, detector errors and gateway outages | Rotate or revoke credentials |
+| Record decisions in an HMAC hash chain | Anchor the audit log outside the host |
+
+## For partners and integrators
+
+- [Partner onboarding guide](docs/PARTNER_ONBOARDING.md): integration paths, configuration, sample requests, reason codes, acceptance tests, troubleshooting.
+- [Product brief](docs/PRODUCT.md): problem, users, requirements, decisions, roadmap, metrics.
+- [Feedback and triage](docs/PARTNER_FEEDBACK.md): how to report problems and how they are prioritized.
+- Security issues: private advisory only, see [SECURITY.md](SECURITY.md).
+
+## Engineering details
+
+### Design principles
 
 | Layer | Responsibility |
 | --- | --- |
 | Request boundary | Parse and normalize JSON-RPC; reject malformed or duplicate-key input. |
-| Authorization | Evaluate explicit tool permissions, registered capabilities and policy. |
+| Authorization | Stdio proxy: evaluate the tool allowlist, dangerous-tool denylist, server allowlist and egress policy. HTTP control plane: server registration only (see PD-004). |
 | Inspection | Identify heuristic injection, sensitive-data and egress signals. |
 | Execution | Route permitted calls over supported integrations; deny disallowed calls before downstream invocation. |
 | Evidence | Record hash-chained audit, write-ahead logging, traces and metrics. |
@@ -40,7 +92,7 @@ allow / block decision  (fail-closed on detector/circuit-breaker error)
 downstream MCP server or integrating application
 ```
 
-Enforcement depends on the integration path: the Python wrapper raises `ToolBlocked` when the control plane returns `allowed=false`; the stdio proxy rejects malformed/duplicate-key JSON and blocks disallowed batched calls.
+Enforcement depends on the integration path: the Python wrapper raises `ToolBlocked` when the control plane returns `allowed=false`; the stdio proxy rejects malformed/duplicate-key JSON and blocks disallowed batched calls. The HTTP control plane does not apply the tool allowlist or dangerous-tool denylist.
 
 ## Quick start
 
