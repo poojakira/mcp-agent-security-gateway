@@ -109,8 +109,8 @@ class MCPSecurityMonitor:
                     findings.append(f"prompt_injection:{p}")
                 risk_scores.append(self.injection_detector.risk_score(tool_call))
         except Exception as exc:
-            logger.exception("Prompt injection detector failed")
-            detector_errors.append(f"prompt_injection: {exc}")
+            logger.error("Prompt injection detector failed")
+            detector_errors.append(f"prompt_injection: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         # 2. PII detection
@@ -121,8 +121,8 @@ class MCPSecurityMonitor:
                     findings.append(f"pii:{pii_type}:{len(values)}")
                 risk_scores.append(40 + 10 * len(pii_findings))
         except Exception as exc:
-            logger.exception("PII detector failed")
-            detector_errors.append(f"pii: {exc}")
+            logger.error("PII detector failed")
+            detector_errors.append(f"pii: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         # 3. Shadow server detection
@@ -132,8 +132,8 @@ class MCPSecurityMonitor:
                 findings.append(f"shadow_server:{reason}")
                 risk_scores.append(80)
         except Exception as exc:
-            logger.exception("Shadow server detector failed")
-            detector_errors.append(f"shadow_server: {exc}")
+            logger.error("Shadow server detector failed")
+            detector_errors.append(f"shadow_server: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         # 4. Exfiltration (on arguments treated as partial output)
@@ -146,8 +146,8 @@ class MCPSecurityMonitor:
                     findings.append(f"exfiltration:{r}")
                 risk_scores.append(70 + 5 * len(exfil_reasons))
         except Exception as exc:
-            logger.exception("Exfiltration detector failed")
-            detector_errors.append(f"exfiltration: {exc}")
+            logger.error("Exfiltration detector failed")
+            detector_errors.append(f"exfiltration: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         # Compute final risk score
@@ -182,6 +182,10 @@ class MCPSecurityMonitor:
             )
             policy = engine.evaluate(tool_call)
             policy_code = policy.reason_code.value
+            if policy.allowed and self.shadow_mode and decision == Decision.BLOCK:
+                findings.append("shadow:detector_would_block")
+                allowed = True
+                decision = Decision.ALLOW
             if not policy.allowed:
                 findings.append("policy:" + policy_code)
                 allowed = False
@@ -246,8 +250,8 @@ class MCPSecurityMonitor:
                     findings.append(f"exfiltration:{r}")
                 risk_scores.append(70 + 5 * len(exfil_reasons))
         except Exception as exc:
-            logger.exception("Exfiltration detector failed on output")
-            detector_errors.append(f"exfiltration: {exc}")
+            logger.error("Exfiltration detector failed on output")
+            detector_errors.append(f"exfiltration: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         # PII in output
@@ -259,8 +263,8 @@ class MCPSecurityMonitor:
                     findings.append(f"pii_output:{pii_type}:{len(values)}")
                 risk_scores.append(50 + 10 * len(pii_results))
         except Exception as exc:
-            logger.exception("PII detector failed on output")
-            detector_errors.append(f"pii: {exc}")
+            logger.error("PII detector failed on output")
+            detector_errors.append(f"pii: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         risk_score = min(max(risk_scores, default=0), 100)

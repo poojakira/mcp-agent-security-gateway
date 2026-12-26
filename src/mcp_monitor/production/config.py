@@ -42,7 +42,7 @@ class Config:
         self.allowed_servers: set[str] = self._parse_allowed_servers(
             os.environ.get("MCP_ALLOWED_SERVERS", "")
         )
-        grants = decode(os.environ.get("MCP_TOOL_ALLOWLIST", "{}"))
+        grants = decode(os.environ.get("MCP_TOOL_ALLOWLIST") or "{}")
         if not isinstance(grants, dict) or any(
             server not in self.allowed_servers
             or not isinstance(tools, list)

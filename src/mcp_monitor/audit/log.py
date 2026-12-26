@@ -90,6 +90,7 @@ class AuditLog:
         self._entries: list[AuditEntry] = []
         self._hmac_key: bytes | None = self._resolve_key(hmac_key)
         self._load()
+        self._unavailable = not self.verify_chain()[0]
 
     @staticmethod
     def _resolve_key(hmac_key: str | bytes | None) -> bytes | None:
@@ -109,6 +110,8 @@ class AuditLog:
     def append(self, event_type: str, data: dict[str, Any]) -> AuditEntry:
         """Append a new entry to the log, chaining its hash to the previous."""
         with self._lock:
+            if self._unavailable:
+                raise RuntimeError("Audit log requires verified reload")
             return self._append(event_type, data)
 
     def _append(self, event_type: str, data: dict[str, Any]) -> AuditEntry:
@@ -120,7 +123,12 @@ class AuditLog:
             prev_hash=prev_hash,
         )
         entry.entry_hash = entry.compute_hash(self._hmac_key)
-        self._persist(entry)
+        try:
+            self._persist(entry)
+        except BaseException:
+            # A flush or sync may have failed after the record reached the file.
+            self._unavailable = True
+            raise
         self._entries.append(entry)
         return entry
 

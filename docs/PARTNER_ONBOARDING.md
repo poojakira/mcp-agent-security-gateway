@@ -224,3 +224,7 @@ Run these against your own environment. Record results in your onboarding notes.
 - **Integration problems, documentation gaps, feature requests:** open an issue using the templates under *New issue*. Do not include credentials, customer data, internal hostnames or real IP addresses.
 - **Security vulnerabilities:** do not open a public issue. Use a private GitHub security advisory as described in [SECURITY.md](../SECURITY.md).
 - How reports are triaged is described in [PARTNER_FEEDBACK.md](PARTNER_FEEDBACK.md).
+
+For the optional ATT&CK integration use `python -m pip install -e ".[attack]" -r requirements-attack.txt` from this checkout. The requirements file supplies the immutable Core source for the matching version in package metadata. The partner lab does not require this integration.
+
+HTTP shadow mode observes detector findings only for already authorized calls. Tool grants, dangerous-tool restrictions and egress policy remain mandatory. A persistence error stops further appends until the service is restarted with a verified chain. Inspect the last durable event before retrying an operation with an uncertain outcome.

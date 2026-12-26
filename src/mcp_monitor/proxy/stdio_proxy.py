@@ -38,6 +38,7 @@ from mcp_monitor.protocol.jsonrpc import JSONRPCError, MCPJSONRPCAdapter
 from mcp_monitor.protocol.strict_json import decode
 
 logger = logging.getLogger(__name__)
+FRAME_LIMIT = 1024 * 1024
 
 
 # ---------------------------------------------------------------------------
@@ -124,7 +125,7 @@ class SubprocessTransport:
                 await asyncio.wait_for(self._process.wait(), timeout=5.0)
             except asyncio.TimeoutError:
                 self._process.kill()
-                await self._process.wait()
+                await asyncio.wait_for(self._process.wait(), timeout=5.0)
 
     async def send(self, data: bytes) -> None:
         """Send raw bytes to the downstream server's stdin."""
@@ -155,7 +156,7 @@ class SubprocessTransport:
             if not chunk:
                 raise RuntimeError("Downstream server closed stdout")
             self._read_buffer += chunk
-            if len(self._read_buffer) > 1024 * 1024:
+            if len(self._read_buffer) > FRAME_LIMIT:
                 raise ValueError("Downstream frame too large")
 
 
@@ -303,7 +304,7 @@ def _build_error_response(
 
 
 def _classify_response(raw: bytes, ids: list, batch: bool) -> str:
-    if len(raw) > 1024 * 1024:
+    if len(raw) > FRAME_LIMIT:
         raise ValueError("Oversize response")
     parsed = decode(raw)
     if isinstance(parsed, list) != batch:
@@ -452,7 +453,7 @@ class StdioMCPProxy:
             record("stdio_decision", decision="denied", reason=reason, execution="not_forwarded")
             return _build_error_response(None, code, reason).rstrip(b"\n")
 
-        if len(raw_message) > 1024 * 1024 or b"\n" in raw_message.rstrip(b"\r\n"):
+        if len(raw_message) > FRAME_LIMIT or b"\n" in raw_message.rstrip(b"\r\n"):
             return invalid(-32600, "Invalid frame")
         try:
             parsed = decode(raw_message)
@@ -665,16 +666,32 @@ class StdioMCPProxy:
         await self.start()
 
         try:
-            reader = asyncio.StreamReader()
+            reader = asyncio.StreamReader(limit=FRAME_LIMIT + 1)
             protocol = asyncio.StreamReaderProtocol(reader)
             await asyncio.get_event_loop().connect_read_pipe(lambda: protocol, sys.stdin.buffer)
 
             while self._running:
-                line = await reader.readline()
+                try:
+                    line = await reader.readline()
+                except ValueError:
+                    # An oversized, possibly incomplete frame destroys framing.
+                    self.audit.append(
+                        "stdio_decision",
+                        {
+                            "correlation": uuid.uuid4().hex,
+                            "server": self._server_id,
+                            "decision": "denied",
+                            "reason": "Invalid frame",
+                            "execution": "not_forwarded",
+                        },
+                    )
+                    sys.stdout.buffer.write(_build_error_response(None, -32600, "Invalid frame"))
+                    sys.stdout.buffer.flush()
+                    break
                 if not line:
                     break  # EOF
 
-                line = line.strip()
+                line = line.removesuffix(b"\n").removesuffix(b"\r")
                 if not line:
                     continue
 

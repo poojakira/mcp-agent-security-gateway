@@ -41,7 +41,7 @@ class InstallFailureTests(unittest.TestCase):
     def test_failure_propagates(self):
         cases = [("lint-and-typecheck", False, ".[dev]")]
         for job in ("test", "typecheck"):
-            cases += [(job, False, ".[dev,attack]"), (job, True, ".[dev,attack]")]
+            cases += [(job, False, "requirements-attack.txt"), (job, False, ".[dev,attack]"), (job, True, ".[dev,attack]")]
         for job, has_core, fail_arg in cases:
             with self.subTest(job=job, has_core=has_core, fail_arg=fail_arg):
                 result = run_install(job, has_core, fail_arg)

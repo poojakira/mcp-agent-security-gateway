@@ -64,10 +64,13 @@ class ProductionServer:
         )
         self._wal = WriteAheadLog(wal_path)
         self._audit_log = AuditLog(log_file=audit_path)
+        if not self._audit_log.verify_chain()[0]:
+            raise ValueError("Invalid audit chain")
         self._monitor = MCPSecurityMonitor(
             allowed_servers=self.config.allowed_servers,
             audit_log=self._audit_log,
             tool_policies=self.config.tool_policies,
+            shadow_mode=self.config.shadow_mode,
             max_payload_kb=self.config.max_payload_kb,
         )
 
@@ -596,7 +599,7 @@ class ProductionServer:
                 },
             )
         except Exception as exc:
-            self._logger.error(f"inspect_call failed: {exc}")
+            self._logger.error("inspect_call failed: %s", type(exc).__name__)
             return 500, {"error": "Internal processing error"}
 
         # Inspection never executes a tool. Shadow mode cannot create authority.

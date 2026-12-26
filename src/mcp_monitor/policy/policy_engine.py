@@ -281,9 +281,16 @@ class PolicyEngine:
             return None
         # If it looks like a URL, parse it.
         if "://" in dest:
-            parsed = urlparse(dest)
-            host = parsed.hostname
-            return host or None
+            try:
+                parsed = urlparse(dest)
+                if parsed.username is not None or parsed.password is not None:
+                    return None
+                # Accessing port also validates its syntax and range.
+                if parsed.port == 0:
+                    return None
+                return parsed.hostname or None
+            except ValueError:
+                return None
         # Bare host[:port] form.
         # Strip a trailing :port if present (but keep IPv6 literals intact).
         if dest.startswith("["):  # IPv6 literal e.g. [::1]:8080

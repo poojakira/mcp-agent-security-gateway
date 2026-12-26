@@ -104,3 +104,77 @@ def test_default_deny_and_atomic_invalid_batch(tmp_path):
     for msg in [request(1), b"[" + request(2) + b"," + request(2) + b"]"]:
         assert "error" in json.loads(asyncio.run(p.handle_message(msg)))
     assert not p._transport.sent and len(p.audit.entries) == 2
+
+
+def test_fsync_failure_requires_reopening_verified_chain(tmp_path, monkeypatch):
+    path = str(tmp_path / "chain")
+    log = AuditLog(path)
+
+    def fail(fd):
+        raise OSError("simulated sync failure")
+
+    with monkeypatch.context() as m:
+        m.setattr("os.fsync", fail)
+        with pytest.raises(OSError):
+            log.append("first", {})
+    with pytest.raises(RuntimeError):
+        log.append("second", {})
+    recovered = AuditLog(path)
+    recovered.append("verified recovery", {})
+    assert len(recovered) == 2 and recovered.verify_chain()[0]
+
+
+def test_client_frame_above_default_reader_limit(tmp_path, monkeypatch):
+    import io
+    import sys
+    from types import SimpleNamespace
+
+    p = proxy(tmp_path)
+    output = io.BytesIO()
+
+    async def run():
+        async def connect(factory, pipe):
+            protocol = factory()
+            reader = protocol._stream_reader
+            reader.feed_data(request(1) + b" " * 70000 + b"\n")
+            reader.feed_data(b" " * (1024 * 1024 + 1) + b"\n")
+            reader.feed_eof()
+
+        async def start():
+            p._running = True
+
+        async def stop():
+            p._running = False
+
+        monkeypatch.setattr(p, "start", start)
+        monkeypatch.setattr(p, "stop", stop)
+        monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO()))
+        monkeypatch.setattr(sys, "stdout", SimpleNamespace(buffer=output))
+        monkeypatch.setattr(asyncio.get_running_loop(), "connect_read_pipe", connect)
+        await p.run()
+
+    asyncio.run(run())
+    assert p._transport.sent == [1]
+    assert len(output.getvalue().splitlines()) == 2
+    assert p.audit.entries[-1].data["decision"] == "denied"
+
+
+def test_stop_bounds_both_waits(monkeypatch):
+    from unittest.mock import Mock
+
+    from mcp_monitor.proxy.stdio_proxy import SubprocessTransport
+
+    child = Mock(returncode=None)
+    transport = SubprocessTransport(["fixture"])
+    transport._process = child
+    timeouts = []
+
+    async def timeout(waiter, timeout):
+        timeouts.append(timeout)
+        raise asyncio.TimeoutError
+
+    monkeypatch.setattr(asyncio, "wait_for", timeout)
+    with pytest.raises(asyncio.TimeoutError):
+        asyncio.run(transport.stop())
+    child.kill.assert_called_once()
+    assert len(timeouts) == 2 and all(0 < n <= 5 for n in timeouts)

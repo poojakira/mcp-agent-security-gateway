@@ -110,7 +110,8 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pytest pytest-cov
-          pip install -e ".[dev,attack]"
+          pip install -e ".[dev,attack]" -r requirements-attack.txt
+          pip check
           attack-v19-download
 
       - name: Run tests with coverage
@@ -243,7 +244,8 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pyright==${{ env.PYRIGHT_VERSION }}
-          pip install -e ".[dev,attack]"
+          pip install -e ".[dev,attack]" -r requirements-attack.txt
+          pip check
           attack-v19-download
       - name: Run Pyright
         run: |
