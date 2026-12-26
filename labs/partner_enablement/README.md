@@ -1,5 +1,7 @@
 # Secure AI Agent Partner Enablement Lab
 
+**Simulation only.** Approvers are synthetic actor labels, without authenticated human identity. This exercise has no Microsoft tenant, published agent, employment, partnership, endorsement or production approval. The lab’s synthetic approval records are separate from the proxy’s automatic audit.
+
 > **Simulation notice.** This lab runs locally with synthetic data. The security data connector is **simulated**: it imitates a few documented Microsoft Sentinel MCP triage tools and one Microsoft Graph action, and it does not contact Microsoft. No Microsoft tenant, Security Copilot capacity, Sentinel workspace or Entra Agent ID was used. Nothing here is evidence of a Microsoft Security deployment.
 
 ## The product question
@@ -69,7 +71,7 @@ Verified by `tests/test_partner_enablement_lab.py` (25 tests, including negative
 | `-32001` with `DENY_TOOL_NOT_ALLOWED`, tool not on the server | Enablement gap | Partner: tool name or server |
 | `-32001` "Unsupported MCP method" | Integration limitation | Platform: point to `tools/call`; track parity |
 | `-32602` from the connector, or an MCP `result` with `isError: true` | Enablement gap | Partner: argument names or values |
-| Sensitive tool requested over the HTTP control plane | Missing capability | Platform: PD-004 (HTTP tool authorization) |
+| Sensitive tool requested over the HTTP control plane | Missing capability | Application must enforce the HTTP decision and retain receipts |
 | Anything else | Missing capability (unclassified) | Platform: investigate |
 
 A rule that sends failures to "missing capability" by default is deliberately conservative. An unclassified failure should be investigated by the platform team, not dismissed as partner error.
@@ -112,8 +114,8 @@ Sources: Microsoft Learn pages on Security Copilot agent development, agent mani
 | --- | --- | --- | --- |
 | 1 | Built-in approval step in the gateway | Today the lab implements approval outside the proxy | Every partner would otherwise rebuild it |
 | 2 | Return the diagnosis category in the gateway's error payload | Partners must infer the category | Cuts troubleshooting time directly |
-| 3 | Tool authorization on the HTTP path (PD-004) | Sensitive tools are unprotected on HTTP | Already the top gateway priority |
-| 4 | Audit writes from the stdio proxy | The lab writes audit entries itself | Same rule on every path |
+| 3 | Tool authorization on the HTTP path (PD-004) | Per-server grants are evaluated on HTTP | The caller must enforce each decision |
+| 4 | Audit writes from the stdio proxy | Proxy frames and synthetic approval records are separate | Check both chains when investigating |
 | 5 | Validate against a live Sentinel triage collection | Response shapes are simplified | Needs a tenant; do once access exists |
 | Deferred | Publish as a Security Copilot agent | Needs capacity and a tenant | Revisit with an authorized environment |
 

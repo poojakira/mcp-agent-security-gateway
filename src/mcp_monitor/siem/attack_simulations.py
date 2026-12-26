@@ -56,8 +56,8 @@ class AttackScenario:
 
 def _make_request(gateway_url: str, tool_call: dict[str, Any], session_id: str) -> dict[str, Any]:
     """Submit a tool call to the gateway and return the response."""
-    payload = {**tool_call, "session_id": session_id}
-    data = json.dumps(payload).encode("utf-8")
+    # Session correlation stays in the lab, outside the strict inspection envelope.
+    data = json.dumps(tool_call).encode("utf-8")
 
     headers = {"Content-Type": "application/json"}
     # Forward an API key if configured, so simulations work against a gateway

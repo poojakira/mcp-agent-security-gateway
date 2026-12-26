@@ -107,3 +107,19 @@ def test_main_list(monkeypatch, capsys):
     attack_simulations.main()
     captured = capsys.readouterr()
     assert "Available Attack Scenarios" in captured.out
+
+
+def test_local_inspection_payload_uses_only_supported_fields(monkeypatch):
+    import io
+    import json
+
+    expected = {"name": "read", "server_id": "local", "arguments": {}}
+    received = []
+
+    def local_only(req, timeout):
+        received.append(json.loads(req.data))
+        return io.BytesIO(b'{"allowed":true}')
+
+    monkeypatch.setattr(attack_simulations.urllib.request, "urlopen", local_only)
+    attack_simulations._make_request("http://localhost", expected, "synthetic")
+    assert received == [expected]

@@ -281,7 +281,10 @@ class TestStdioProxyDetectorFailures:
         transport.send = AsyncMock()
         transport.receive = AsyncMock()
 
+        from mcp_monitor.policy.policy_engine import PolicyEngine
+
         proxy = StdioMCPProxy(
+            policy_engine=PolicyEngine(allowed_servers={"local"}, allowed_tools={"test"}),
             command=["fake"],
             transport=transport,
         )
@@ -339,7 +342,8 @@ class TestAuditLogIncludesErrors:
         assert entry.data["decision"] == Decision.BLOCK.value
         assert "detector_errors" in entry.data
         assert "prompt_injection" in str(entry.data["detector_errors"])
-        assert "Test error" in str(entry.data["detector_errors"])
+        assert "Test error" not in str(entry.data["detector_errors"])
+        assert entry.data["detector_errors"] == ["prompt_injection"]
 
     def test_audit_log_captures_shadow_mode_flag(self, shadow_monitor, mock_audit_log):
         """Shadow mode flag is logged."""

@@ -24,26 +24,21 @@ import json
 import logging
 import os
 import sys
+import uuid
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Any, Protocol
 
+from mcp_monitor.audit.log import AuditLog
 from mcp_monitor.detectors.prompt_injection import PromptInjectionDetector
 from mcp_monitor.policy.policy_engine import PolicyEngine
 from mcp_monitor.production.rate_limiter import RateLimiter
 from mcp_monitor.protocol.jsonrpc import JSONRPCError, MCPJSONRPCAdapter
+from mcp_monitor.protocol.strict_json import decode
 
 logger = logging.getLogger(__name__)
-
-
-def _unique_json_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    """Reject ambiguous JSON before security inspection or forwarding."""
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"Duplicate JSON key: {key}")
-        result[key] = value
-    return result
+FRAME_LIMIT = 1024 * 1024
 
 
 # ---------------------------------------------------------------------------
@@ -118,7 +113,8 @@ class SubprocessTransport:
             *self.command,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+            env={k: v for k, v in os.environ.items() if not k.startswith("MCP_")},
         )
 
     async def stop(self) -> None:
@@ -129,6 +125,7 @@ class SubprocessTransport:
                 await asyncio.wait_for(self._process.wait(), timeout=5.0)
             except asyncio.TimeoutError:
                 self._process.kill()
+                await asyncio.wait_for(self._process.wait(), timeout=5.0)
 
     async def send(self, data: bytes) -> None:
         """Send raw bytes to the downstream server's stdin."""
@@ -159,6 +156,8 @@ class SubprocessTransport:
             if not chunk:
                 raise RuntimeError("Downstream server closed stdout")
             self._read_buffer += chunk
+            if len(self._read_buffer) > FRAME_LIMIT:
+                raise ValueError("Downstream frame too large")
 
 
 # ---------------------------------------------------------------------------
@@ -189,7 +188,7 @@ def inspect_message(raw_message: str | bytes | dict) -> InspectionResult:
     # Parse the message
     if isinstance(raw_message, str | bytes):
         try:
-            parsed_data = json.loads(raw_message, object_pairs_hook=_unique_json_pairs)
+            parsed_data = decode(raw_message)
         except (json.JSONDecodeError, ValueError) as e:
             return InspectionResult(
                 decision=Decision.BLOCK,
@@ -304,6 +303,44 @@ def _build_error_response(
 # ---------------------------------------------------------------------------
 
 
+def _classify_response(raw: bytes, ids: list, batch: bool) -> str:
+    if len(raw) > FRAME_LIMIT:
+        raise ValueError("Oversize response")
+    parsed = decode(raw)
+    if isinstance(parsed, list) != batch:
+        raise ValueError("Wrong response shape")
+    outstanding = set(ids)
+    failed = False
+    for item in parsed if batch else [parsed]:
+        if (
+            not isinstance(item, dict)
+            or item.get("jsonrpc") != "2.0"
+            or type(item.get("id")) not in (str, int)
+            or item["id"] not in outstanding
+            or ("error" in item) == ("result" in item)
+            or "method" in item
+        ):
+            raise ValueError("Uncorrelated response")
+        outstanding.remove(item["id"])
+        if "error" in item:
+            error = item["error"]
+            if (
+                not isinstance(error, dict)
+                or type(error.get("code")) is not int
+                or not isinstance(error.get("message"), str)
+            ):
+                raise ValueError("Invalid RPC error")
+            failed = True
+        else:
+            result = item["result"]
+            if not isinstance(result, dict) or not isinstance(result.get("isError", False), bool):
+                raise ValueError("Invalid MCP result")
+            failed |= result.get("isError", False)
+    if outstanding:
+        raise ValueError("Incomplete response")
+    return "reported_failure" if failed else "result_received"
+
+
 class StdioMCPProxy:
     """Real-time stdio MCP proxy that inspects and blocks malicious tool calls.
 
@@ -336,6 +373,8 @@ class StdioMCPProxy:
         server_id: str = "local",
         policy_engine: PolicyEngine | None = None,
         strict_mcp_methods: bool = False,
+        audit_log: AuditLog | None = None,
+        timeout_seconds: float = 30.0,
     ) -> None:
         if os.environ.get("MCP_ENV", "").strip().lower() == "production":
             raise ValueError(
@@ -350,6 +389,15 @@ class StdioMCPProxy:
         if strict_mcp_methods and getattr(self._policy_engine, "allowed_tools", None) is None:
             raise ValueError("Strict MCP methods require a trusted tool allowlist")
         self._strict_mcp_methods = strict_mcp_methods
+        self._lock = asyncio.Lock()
+        self._timeout = timeout_seconds
+        self._failed = False
+        if audit_log is None:
+            default = Path.home() / ".mcp-monitor" / f"stdio-{uuid.uuid4().hex}.jsonl"
+            audit_log = AuditLog(os.environ.get("MCP_STDIO_AUDIT_PATH") or str(default))
+        if not audit_log.verify_chain()[0]:
+            raise ValueError("Invalid stdio audit chain")
+        self.audit = audit_log
         self.command = command
         self._transport = transport or SubprocessTransport(command)
         self._detector = detector or PromptInjectionDetector(enable_ml=False)
@@ -373,7 +421,7 @@ class StdioMCPProxy:
         """Start the proxy: launch downstream server."""
         await self._transport.start()
         self._running = True
-        logger.info("MCP proxy started, downstream: %s", self.command)
+        logger.info("MCP proxy started")
 
     async def stop(self) -> None:
         """Stop the proxy and downstream server."""
@@ -382,103 +430,151 @@ class StdioMCPProxy:
         logger.info("MCP proxy stopped. Stats: %s", self._stats)
 
     async def handle_message(self, raw_message: bytes) -> bytes:
-        """Process a single JSON-RPC message from the client.
+        """Serialize one exchange. A timeout invalidates this stream permanently."""
+        async with self._lock:
+            if self._failed:
+                raise RuntimeError("Stdio session must be restarted")
+            try:
+                return await self._exchange(raw_message)
+            except BaseException:
+                self._failed = True
+                raise
 
-        Parameters
-        ----------
-        raw_message : bytes
-            Raw JSON-RPC message bytes from the client's stdin.
+    async def _exchange(self, raw_message: bytes) -> bytes:
+        correlation = uuid.uuid4().hex
 
-        Returns
-        -------
-        bytes
-            The response bytes to send back to the client.
-            Either an error (if blocked) or the real server response.
-        """
+        def record(event: str, **fields: Any) -> None:
+            self.audit.append(
+                event, {"correlation": correlation, "server": self._server_id, **fields}
+            )
+
+        def invalid(code: int, reason: str) -> bytes:
+            self._stats["blocked"] += 1
+            record("stdio_decision", decision="denied", reason=reason, execution="not_forwarded")
+            return _build_error_response(None, code, reason).rstrip(b"\n")
+
+        if len(raw_message) > FRAME_LIMIT or b"\n" in raw_message.rstrip(b"\r\n"):
+            return invalid(-32600, "Invalid frame")
         try:
-            parsed = json.loads(raw_message, object_pairs_hook=_unique_json_pairs)
-        except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
-            self._stats["blocked"] += 1
-            return _build_error_response(None, -32700, f"Invalid JSON: {exc}").rstrip(b"\n")
+            parsed = decode(raw_message)
+        except (ValueError, RecursionError):
+            return invalid(-32700, "Invalid JSON")
+        batch = isinstance(parsed, list)
+        messages = parsed if batch else [parsed]
+        if not messages or len(messages) > 128:
+            return invalid(-32600, "Invalid batch")
+        ids = []
+        for m in messages:
+            if (
+                not isinstance(m, dict)
+                or m.get("jsonrpc") != "2.0"
+                or "result" in m
+                or "error" in m
+            ):
+                return invalid(-32600, "Invalid JSON-RPC request")
+            if not isinstance(m.get("method"), str):
+                code = self.SECURITY_BLOCK_CODE if self._strict_mcp_methods else -32600
+                return invalid(code, "Invalid method")
+            if "id" in m:
+                if type(m["id"]) not in (str, int) or m["id"] in ids:
+                    return invalid(-32600, "Invalid or duplicate request ID")
+                ids.append(m["id"])
 
-        is_batch = isinstance(parsed, list)
-        messages = parsed if is_batch else [parsed]
-        if not messages or any(not isinstance(message, dict) for message in messages):
-            self._stats["blocked"] += 1
-            return _build_error_response(None, -32600, "Invalid JSON-RPC request").rstrip(b"\n")
+        def errors(code: int, text: str, data: dict | None = None) -> bytes:
+            responses = [_build_error_response(i, code, text, data).rstrip(b"\n") for i in ids]
+            if not responses:
+                return b""
+            return b"[" + b",".join(responses) + b"]" if batch else responses[0]
 
-        # Under the hardened CLI, unsupported MCP methods must never bypass
-        # tools/call policy through resources, prompts or custom methods.
-        if self._strict_mcp_methods:
-            supported = {
-                "initialize",
-                "ping",
-                "tools/list",
-                "tools/call",
-                "notifications/initialized",
-                "notifications/cancelled",
-            }
-            if any(
-                not isinstance(message.get("method"), str) or message["method"] not in supported
-                for message in messages
+        supported = {
+            "initialize",
+            "ping",
+            "tools/list",
+            "tools/call",
+            "notifications/initialized",
+            "notifications/cancelled",
+        }
+        tool_count = 0
+        for position, message in enumerate(messages):
+            method = message["method"]
+            if self._strict_mcp_methods and (
+                method not in supported or method.startswith("notifications/") == ("id" in message)
             ):
                 self._stats["blocked"] += 1
-                responses = [
-                    _build_error_response(
-                        message["id"],
-                        self.SECURITY_BLOCK_CODE,
-                        "Security: Unsupported MCP method denied",
-                    ).rstrip(b"\n")
-                    for message in messages
-                    if "id" in message
-                ]
-                if not responses:
-                    return b""
-                return b"[" + b",".join(responses) + b"]" if is_batch else responses[0]
-
-        denial: tuple[int, str, dict[str, Any]] | None = None
-        tool_count = 0
-        for message in messages:
-            if message.get("method") != "tools/call":
+                record(
+                    "stdio_decision",
+                    decision="denied",
+                    reason="unsupported_method_or_id",
+                    position=position,
+                    execution="not_forwarded",
+                )
+                return errors(self.SECURITY_BLOCK_CODE, "Security: Unsupported MCP method denied")
+            if method != "tools/call":
                 continue
             tool_count += 1
             if not self._rate_limiter.allow():
                 self._stats["rate_limited"] += 1
-                denial = (-32029, "Security: tool call rate limit exceeded", {})
-                break
+                record(
+                    "stdio_decision",
+                    decision="denied",
+                    reason="rate_limited",
+                    position=position,
+                    execution="not_forwarded",
+                )
+                return errors(-32029, "Security: tool call rate limit exceeded")
             result = self._inspect(message)
             if result.decision != Decision.ALLOW:
                 self._stats["blocked"] += 1
+                uncertain = result.decision == Decision.INDETERMINATE
                 reason = (
-                    "Security: Detector failure - failing closed"
-                    if result.decision == Decision.INDETERMINATE
-                    else f"Security: {result.reason}"
+                    result.matched_patterns[0]
+                    if result.matched_patterns and result.matched_patterns[0].startswith("DENY_")
+                    else "inspection"
                 )
-                denial = (
+                record(
+                    "stdio_decision",
+                    decision="indeterminate" if uncertain else "denied",
+                    reason=reason,
+                    position=position,
+                    execution="not_forwarded",
+                )
+                return errors(
                     self.SECURITY_BLOCK_CODE,
-                    reason,
+                    "Security: Detector failure - failing closed"
+                    if uncertain
+                    else f"Security: {result.reason}",
                     {"patterns": result.matched_patterns},
                 )
-                break
 
-        if denial is not None:
-            code, reason, data = denial
-            # A batch is atomic here: no member is forwarded if any tool call fails.
-            # Return one error for each request so clients do not wait for omitted IDs.
-            responses = [
-                _build_error_response(message["id"], code, reason, data).rstrip(b"\n")
-                for message in messages
-                if "id" in message
-            ]
-            if not responses:
-                return b""  # Notifications have no JSON-RPC response.
-            return b"[" + b",".join(responses) + b"]" if is_batch else responses[0]
+        # The policy unit is the whole frame. Persist intent before sending any bytes.
+        record(
+            "stdio_decision",
+            decision="allowed" if tool_count else "passthrough",
+            members=len(messages),
+            tools=tool_count,
+            execution="unknown",
+        )
 
-        await self._transport.send(raw_message + b"\n")
+        async def forward() -> bytes:
+            await self._transport.send(raw_message.rstrip(b"\r\n") + b"\n")
+            return await self._transport.receive() if ids else b""
+
+        try:
+            response = await asyncio.wait_for(forward(), self._timeout)
+            if not ids:
+                outcome = "sent_without_response"
+            else:
+                outcome = _classify_response(response, ids, batch)
+        except asyncio.CancelledError:
+            record("stdio_outcome", execution="unknown", reason="cancelled")
+            raise
+        except Exception:
+            self._failed = True
+            record("stdio_outcome", execution="unknown", reason="transport_or_protocol")
+            return errors(-32603, "Downstream outcome unknown")
         self._stats["allowed" if tool_count else "passthrough"] += 1
-        if not any("id" in message and "method" in message for message in messages):
-            return b""  # Notifications and client responses are one-way.
-        return await self._transport.receive()
+        record("stdio_outcome", execution=outcome)
+        return response
 
     def _inspect(self, parsed: dict[str, Any]) -> InspectionResult:
         """Run security inspection on a parsed JSON-RPC tools/call message."""
@@ -495,6 +591,8 @@ class StdioMCPProxy:
                 request_id=request_id,
             )
 
+        if len(tool_calls) != 1:
+            return InspectionResult(Decision.BLOCK, "Ambiguous tool call", ["malformed_jsonrpc"])
         all_matched: list[str] = []
         for tool_call in tool_calls:
             try:
@@ -505,6 +603,10 @@ class StdioMCPProxy:
                         "arguments": tool_call.arguments,
                     }
                 )
+                if decision.allowed and getattr(self._policy_engine, "allowed_tools", None) is None:
+                    return InspectionResult(
+                        Decision.BLOCK, "Missing tool allowlist", ["DENY_DEFAULT"]
+                    )
                 if not decision.allowed:
                     return InspectionResult(
                         decision=Decision.BLOCK,
@@ -513,18 +615,22 @@ class StdioMCPProxy:
                         request_id=request_id,
                     )
             except Exception:
-                logger.exception("Policy evaluation failed closed")
+                logger.error("Policy evaluation failed closed")
                 return InspectionResult(
                     decision=Decision.INDETERMINATE,
                     reason="Policy engine failure",
                     matched_patterns=["policy_engine_failure"],
                     request_id=request_id,
                 )
+            if set(parsed["params"]) - {"name", "arguments", "_meta"}:
+                return InspectionResult(
+                    Decision.BLOCK, "Ambiguous tool call", ["malformed_jsonrpc"]
+                )
             internal = tool_call.to_internal_format()
             try:
                 detected, patterns = self._detector.detect(internal)
             except Exception as exc:
-                logger.exception("Prompt injection detector failed")
+                logger.error("Prompt injection detector failed")
                 detector_errors.append(f"prompt_injection: {exc}")
                 # Fail-closed: treat detector failure as INDETERMINATE
                 return InspectionResult(
@@ -560,16 +666,32 @@ class StdioMCPProxy:
         await self.start()
 
         try:
-            reader = asyncio.StreamReader()
+            reader = asyncio.StreamReader(limit=FRAME_LIMIT + 1)
             protocol = asyncio.StreamReaderProtocol(reader)
             await asyncio.get_event_loop().connect_read_pipe(lambda: protocol, sys.stdin.buffer)
 
             while self._running:
-                line = await reader.readline()
+                try:
+                    line = await reader.readline()
+                except ValueError:
+                    # An oversized, possibly incomplete frame destroys framing.
+                    self.audit.append(
+                        "stdio_decision",
+                        {
+                            "correlation": uuid.uuid4().hex,
+                            "server": self._server_id,
+                            "decision": "denied",
+                            "reason": "Invalid frame",
+                            "execution": "not_forwarded",
+                        },
+                    )
+                    sys.stdout.buffer.write(_build_error_response(None, -32600, "Invalid frame"))
+                    sys.stdout.buffer.flush()
+                    break
                 if not line:
                     break  # EOF
 
-                line = line.strip()
+                line = line.removesuffix(b"\n").removesuffix(b"\r")
                 if not line:
                     continue
 

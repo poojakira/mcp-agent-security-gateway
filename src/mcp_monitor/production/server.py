@@ -33,6 +33,7 @@ from mcp_monitor.production.metrics import MetricsCollector
 from mcp_monitor.production.rate_limiter import RateLimiter
 from mcp_monitor.production.shutdown import GracefulShutdown
 from mcp_monitor.production.tracing import Tracer
+from mcp_monitor.protocol.strict_json import decode
 
 _MAX_REQUEST_LINE_BYTES = 8 * 1024
 _MAX_HEADER_LINE_BYTES = 8 * 1024
@@ -63,9 +64,13 @@ class ProductionServer:
         )
         self._wal = WriteAheadLog(wal_path)
         self._audit_log = AuditLog(log_file=audit_path)
+        if not self._audit_log.verify_chain()[0]:
+            raise ValueError("Invalid audit chain")
         self._monitor = MCPSecurityMonitor(
             allowed_servers=self.config.allowed_servers,
             audit_log=self._audit_log,
+            tool_policies=self.config.tool_policies,
+            shadow_mode=self.config.shadow_mode,
             max_payload_kb=self.config.max_payload_kb,
         )
 
@@ -567,8 +572,14 @@ class ProductionServer:
     ) -> tuple[int, dict[str, Any]]:
         """POST /v1/inspect_call - Forward to MCPSecurityMonitor."""
         try:
-            tool_call = json.loads(body.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
+            tool_call = decode(body)
+            if not isinstance(tool_call, dict) or set(tool_call) - {
+                "name",
+                "server_id",
+                "arguments",
+            }:
+                raise ValueError("invalid inspection envelope")
+        except (ValueError, RecursionError) as exc:
             # RecursionError: attacker-controlled deeply nested JSON exhausts the
             # decoder's recursion limit. This is malformed *client* input, not a
             # server fault, so it must be a 400 (not a 500) and must not leak a
@@ -588,24 +599,12 @@ class ProductionServer:
                 },
             )
         except Exception as exc:
-            self._logger.error(f"inspect_call failed: {exc}")
+            self._logger.error("inspect_call failed: %s", type(exc).__name__)
             return 500, {"error": "Internal processing error"}
 
-        # Shadow mode: log but always allow
-        if self.config.shadow_mode:
-            self._logger.info(
-                "Shadow mode: findings logged but not blocking",
-                extra={
-                    "extra_fields": {
-                        "trace_id": trace_id,
-                        "original_allowed": result.get("allowed"),
-                        "risk_score": result.get("risk_score"),
-                        "findings": result.get("findings"),
-                    }
-                },
-            )
-            result["allowed"] = True
-            result["shadow_mode"] = True
+        # Inspection never executes a tool. Shadow mode cannot create authority.
+        result["execution"] = "not_observed"
+        result["shadow_mode"] = self.config.shadow_mode
 
         # Alert on critical findings
         self._alerting.check_and_alert(result)

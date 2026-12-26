@@ -17,6 +17,7 @@ from mcp_monitor.detectors.exfiltration import ExfiltrationDetector
 from mcp_monitor.detectors.pii_detector import PIIDetector
 from mcp_monitor.detectors.prompt_injection import PromptInjectionDetector
 from mcp_monitor.detectors.shadow_server import ShadowServerDetector
+from mcp_monitor.policy.policy_engine import PolicyEngine
 
 logger = logging.getLogger(__name__)
 
@@ -60,10 +61,15 @@ class MCPSecurityMonitor:
         allowed_servers: set[str],
         audit_log: AuditLog,
         *,
+        tool_policies: dict[str, PolicyEngine] | None = None,
         max_payload_kb: float = 100.0,
         shadow_mode: bool = False,
     ) -> None:
         self.audit_log = audit_log
+        # None preserves the standalone detector API. The HTTP server always
+        # passes a map, including an empty map when grants are absent.
+        self.tool_policies = tool_policies
+        self._deny = PolicyEngine(allowed_servers=allowed_servers, allowed_tools=set())
         self.shadow_mode = shadow_mode
         self.injection_detector = PromptInjectionDetector()
         self.pii_detector = PIIDetector()
@@ -103,8 +109,8 @@ class MCPSecurityMonitor:
                     findings.append(f"prompt_injection:{p}")
                 risk_scores.append(self.injection_detector.risk_score(tool_call))
         except Exception as exc:
-            logger.exception("Prompt injection detector failed")
-            detector_errors.append(f"prompt_injection: {exc}")
+            logger.error("Prompt injection detector failed")
+            detector_errors.append(f"prompt_injection: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         # 2. PII detection
@@ -115,8 +121,8 @@ class MCPSecurityMonitor:
                     findings.append(f"pii:{pii_type}:{len(values)}")
                 risk_scores.append(40 + 10 * len(pii_findings))
         except Exception as exc:
-            logger.exception("PII detector failed")
-            detector_errors.append(f"pii: {exc}")
+            logger.error("PII detector failed")
+            detector_errors.append(f"pii: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         # 3. Shadow server detection
@@ -126,8 +132,8 @@ class MCPSecurityMonitor:
                 findings.append(f"shadow_server:{reason}")
                 risk_scores.append(80)
         except Exception as exc:
-            logger.exception("Shadow server detector failed")
-            detector_errors.append(f"shadow_server: {exc}")
+            logger.error("Shadow server detector failed")
+            detector_errors.append(f"shadow_server: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         # 4. Exfiltration (on arguments treated as partial output)
@@ -140,8 +146,8 @@ class MCPSecurityMonitor:
                     findings.append(f"exfiltration:{r}")
                 risk_scores.append(70 + 5 * len(exfil_reasons))
         except Exception as exc:
-            logger.exception("Exfiltration detector failed")
-            detector_errors.append(f"exfiltration: {exc}")
+            logger.error("Exfiltration detector failed")
+            detector_errors.append(f"exfiltration: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         # Compute final risk score
@@ -166,23 +172,48 @@ class MCPSecurityMonitor:
                 decision = Decision.BLOCK
                 allowed = False
 
+        policy_code = None
+        if self.tool_policies is not None:
+            server = tool_call.get("server_id")
+            engine = (
+                self.tool_policies.get(server, self._deny)
+                if isinstance(server, str)
+                else self._deny
+            )
+            policy = engine.evaluate(tool_call)
+            policy_code = policy.reason_code.value
+            if policy.allowed and self.shadow_mode and decision == Decision.BLOCK:
+                findings.append("shadow:detector_would_block")
+                allowed = True
+                decision = Decision.ALLOW
+            if not policy.allowed:
+                findings.append("policy:" + policy_code)
+                allowed = False
+                decision = Decision.BLOCK
+            # Do not persist client-supplied identifiers, arguments or exception text.
+            tool_name = tool_name if policy.allowed else "[redacted]"
+
         # Log to audit
         self.audit_log.append(
             event_type="tool_call_inspected",
             data={
                 "call_id": call_id,
                 "tool_name": tool_name,
+                "policy_code": policy_code,
                 "decision": decision.value,
                 "allowed": allowed,
                 "risk_score": risk_score,
-                "findings": findings,
-                "detector_errors": detector_errors,
+                "findings": [item.partition(":")[0] for item in findings]
+                if self.tool_policies is not None
+                else findings,
+                "detector_errors": [item.partition(":")[0] for item in detector_errors],
                 "shadow_mode": self.shadow_mode,
             },
         )
 
         return {
             "decision": decision.value,
+            "policy_code": policy_code,
             "allowed": allowed,
             "risk_score": risk_score,
             "findings": findings,
@@ -219,8 +250,8 @@ class MCPSecurityMonitor:
                     findings.append(f"exfiltration:{r}")
                 risk_scores.append(70 + 5 * len(exfil_reasons))
         except Exception as exc:
-            logger.exception("Exfiltration detector failed on output")
-            detector_errors.append(f"exfiltration: {exc}")
+            logger.error("Exfiltration detector failed on output")
+            detector_errors.append(f"exfiltration: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         # PII in output
@@ -232,8 +263,8 @@ class MCPSecurityMonitor:
                     findings.append(f"pii_output:{pii_type}:{len(values)}")
                 risk_scores.append(50 + 10 * len(pii_results))
         except Exception as exc:
-            logger.exception("PII detector failed on output")
-            detector_errors.append(f"pii: {exc}")
+            logger.error("PII detector failed on output")
+            detector_errors.append(f"pii: {type(exc).__name__}")
             decision = Decision.INDETERMINATE
 
         risk_score = min(max(risk_scores, default=0), 100)

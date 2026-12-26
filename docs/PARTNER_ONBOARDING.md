@@ -34,7 +34,7 @@ Expected output ends with `Partner demo invariants passed.` The demo runs the re
 | 2 | `disable_account` is not on the allowlist | `allowed=False`, `reason=DENY_TOOL_NOT_ALLOWED`, `executed_at_server=False` |
 | 3 | The operator adds `disable_account` to the allowlist | `before` and `after` policy sets |
 | 4 | The same call is sent again | `allowed=True`, `executed_at_server=True` |
-| 5 | The demo writes all three decisions to a hash-chained audit log (the stdio proxy itself does not) | `chain_intact=True`. A copy with the denied decision edited to "allowed" fails at entry 1 |
+| 5 | The proxy writes decisions before forwarding and records replies separately | `chain_intact=True`. A copy with the denied decision edited to "allowed" fails at entry 1 |
 | 6 | Each call produces a partner telemetry event | No raw credential or IP address in the events. Re-sending the same logical event reuses its fingerprint |
 
 `server_receipts` lists the calls the server actually executed. It is the ground truth: a denied call must never appear there.
@@ -51,18 +51,18 @@ Use `--json` to see full decisions, audit hashes and the partner event envelope.
 
 If you are unsure, start with the stdio proxy. It is the only path where the gateway itself stops the call.
 
-> **Important difference between the paths (verified December 25, 2026).**
+> **Integration boundaries**
 >
 > | | Stdio proxy | HTTP control plane |
 > | --- | --- | --- |
-> | Tool allowlist, dangerous-tool denylist | Yes | **No** |
+> | Tool allowlist, dangerous-tool denylist | Yes | Yes |
 > | Server allowlist / registration | Yes | Yes |
-> | Egress rules | Yes | No |
+> | Egress rules | Explicit destinations | Deny by default |
 > | Prompt-injection detector | Yes | Yes |
 > | PII and exfiltration detectors | **No** | Yes |
-> | Writes audit entries | **No** | Yes |
+> | Writes audit entries | Yes | Yes |
 >
-> The HTTP control plane does **not** apply the tool allowlist or the dangerous-tool denylist. A request for `shell_exec` on a registered server returns `allowed: true` over HTTP. If you need per-tool authorization, use the stdio proxy, or enforce your own allowlist before calling the HTTP path. This gap is tracked as the first item in the [product roadmap](PRODUCT.md#roadmap).
+> Server identity in HTTP is a caller assertion. The API key authenticates the caller but is not a per-tool delegation. Keep credentials separated across trust domains. Never treat an inspection as a receipt.
 
 ## 4. Configure the stdio proxy
 
@@ -86,6 +86,7 @@ python -m mcp_monitor.proxy.stdio_proxy \
 ```bash
 export MCP_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export MCP_ALLOWED_SERVERS=identity-tools
+export MCP_TOOL_ALLOWLIST='{"identity-tools":["lookup_account"]}'
 export MCP_LISTEN_HOST=127.0.0.1 MCP_LISTEN_PORT=8080
 python -c "from mcp_monitor.production.server import run_server; run_server()"
 ```
@@ -209,11 +210,13 @@ Run these against your own environment. Record results in your onboarding notes.
 ## 10. Known limitations
 
 - **Not a sandbox.** The proxy controls messages it routes. It does not stop the server process from doing anything else, and clients that reach the server directly bypass it.
-- **HTTP path is advisory and has no tool authorization.** On the control-plane path your application enforces the decision, and the decision does not include the tool allowlist or dangerous-tool denylist.
+- **HTTP inspection.** The application must enforce the returned decision. Ambiguous requests are rejected. Missing grants deny even on a registered server.
 - **Partial MCP coverage.** Methods other than the six listed in section 4 are denied, not supported. Full MCP conformance, cancellation and concurrency are not verified.
 - **Heuristic detection.** Prompt-injection and data-exfiltration checks have false positives and false negatives. They are not universal protection.
 - **No credential lifecycle.** Key rotation and revocation are manual.
-- **Audit coverage and custody.** The stdio proxy writes no audit entries; integrators must record decisions themselves (as the demo does). The HTTP path writes entries, and the chain detects edits when `MCP_AUDIT_HMAC_KEY` is set. Logs are stored locally and are not anchored to an external system.
+- **Audit custody.** Set `MCP_AUDIT_HMAC_KEY` outside source control. Each proxy uses a separate file under `~/.mcp-monitor` unless `MCP_STDIO_AUDIT_PATH` or a shared AuditLog instance is supplied. Use a single writer for a file. A local chain cannot prove completeness after truncation or host compromise. There is no external anchor.
+- **Recovery.** The proxy fsyncs a frame decision before forwarding, then records the correlated reply separately. A failed write stops the session. On restart a malformed or invalid chain must be investigated, not overwritten. An unmatched allowance, cancelled request, timeout or uncorrelated reply means the effect is unknown. Check independent server receipts before any retry. There is no automatic replay or exactly-once guarantee.
+- **Protocol boundary.** The strict CLI handles newline-delimited JSON-RPC 2.0, one exchange at a time, with a 1 MiB frame limit and 30-second downstream deadline. The fixture exercises the 2024-11-05 initialization shape. Batch handling is a bounded JSON-RPC extension (up to 128 members), not a claim of support for batching in newer MCP revisions. No bidirectional server requests, interleaved messages, immediate in-flight cancellation or full version negotiation are supported. Process cleanup covers the direct child only.
 - **Release status.** The latest reviewed release assessment is **PARTIAL**, and the stdio proxy refuses to start in production mode. No production deployment is approved.
 
 ## 11. Feedback and escalation
@@ -221,3 +224,7 @@ Run these against your own environment. Record results in your onboarding notes.
 - **Integration problems, documentation gaps, feature requests:** open an issue using the templates under *New issue*. Do not include credentials, customer data, internal hostnames or real IP addresses.
 - **Security vulnerabilities:** do not open a public issue. Use a private GitHub security advisory as described in [SECURITY.md](../SECURITY.md).
 - How reports are triaged is described in [PARTNER_FEEDBACK.md](PARTNER_FEEDBACK.md).
+
+For the optional ATT&CK integration use `python -m pip install -e ".[attack]" -r requirements-attack.txt` from this checkout. The requirements file supplies the immutable Core source for the matching version in package metadata. The partner lab does not require this integration.
+
+HTTP shadow mode observes detector findings only for already authorized calls. Tool grants, dangerous-tool restrictions and egress policy remain mandatory. A persistence error stops further appends until the service is restarted with a verified chain. Inspect the last durable event before retrying an operation with an uncertain outcome.
