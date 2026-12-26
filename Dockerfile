@@ -18,7 +18,7 @@ COPY scripts/measure_incident_response.py ./scripts/measure_incident_response.py
 COPY scripts/partner_demo.py scripts/demo_fixture_server.py ./scripts/
 COPY labs ./labs
 COPY detection_rules ./detection_rules
-COPY Dockerfile docker-compose.yml locustfile.py ./
+COPY Dockerfile docker-compose.yml docker-compose.detection-lab.yml locustfile.py ./
 COPY deploy ./deploy
 
 # Validate the package in the build stage; this is a build gate, not a deployment proof.

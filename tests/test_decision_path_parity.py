@@ -163,3 +163,39 @@ def test_compose_forwards_grants():
         "environment"
     ]
     assert env["MCP_TOOL_ALLOWLIST"] == "${MCP_TOOL_ALLOWLIST:-}"
+
+
+def test_detection_lab_inspection_grants(tmp_path):
+    import yaml
+
+    from mcp_monitor.siem.attack_simulations import DATA_EXFILTRATION_CHAIN
+
+    lab = yaml.safe_load((ROOT / "docker-compose.detection-lab.yml").read_text())
+    service = lab["services"]["mcp-gateway"]
+    env = dict(item.split("=", 1) for item in service["environment"])
+    env.update(
+        MCP_API_KEY="t" * 32,
+        MCP_SIEM_ENABLED="false",
+        MCP_AUDIT_PATH=str(tmp_path / "journal"),
+        MCP_WAL_PATH=str(tmp_path / "wal"),
+    )
+    with patch.dict(os.environ, env):
+        config = Config()
+        server = ProductionServer(config=config)
+    baseline = DATA_EXFILTRATION_CHAIN.steps[0].tool_call
+    for call, allowed in (
+        (baseline, True),
+        (dict(baseline, server_id="processor"), False),
+        (dict(baseline, server_id="unregistered"), False),
+        (dict(baseline, name="file.write"), False),
+        (dict(baseline, name="system.exec"), False),
+    ):
+        status, decision = server._handle_inspect_call(json.dumps(call).encode(), "trace", "span")
+        assert status == 200 and decision["allowed"] is allowed
+        assert decision["execution"] == "not_observed"
+    assert service["ports"] == [f"127.0.0.1:{config.listen_port}:{config.listen_port}"]
+    assert json.loads(env["MCP_TOOL_ALLOWLIST"]) == {
+        "filesystem": ["tools.list", "file.read"],
+        "processor": ["text.process", "document.summarize", "data.decode"],
+        "postmark": ["email.send"],
+    }

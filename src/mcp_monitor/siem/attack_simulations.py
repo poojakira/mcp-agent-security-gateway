@@ -29,6 +29,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+LAB_GATEWAY_URL = "http://127.0.0.1:8080"
+
 
 @dataclass
 class AttackStep:
@@ -388,7 +390,7 @@ ALL_SCENARIOS: list[AttackScenario] = [
 
 def run_scenario(
     scenario: AttackScenario,
-    gateway_url: str = "http://localhost:8000",
+    gateway_url: str = LAB_GATEWAY_URL,
     verbose: bool = True,
 ) -> dict[str, Any]:
     """Execute an attack scenario against the gateway.
@@ -494,8 +496,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--gateway-url",
-        default=os.environ.get("MCP_GATEWAY_URL", "http://localhost:8000"),
-        help="Gateway URL (default: $MCP_GATEWAY_URL or http://localhost:8000)",
+        default=os.environ.get("MCP_GATEWAY_URL", LAB_GATEWAY_URL),
+        help=f"Gateway URL (default: $MCP_GATEWAY_URL or {LAB_GATEWAY_URL})",
     )
     parser.add_argument("--list", action="store_true", help="List available scenarios")
     parser.add_argument("--json", action="store_true", help="Output results as JSON")

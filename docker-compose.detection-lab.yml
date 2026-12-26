@@ -24,11 +24,13 @@ services:
       dockerfile: Dockerfile
     container_name: mcp-gateway
     ports:
-      - "127.0.0.1:8000:8000"
       - "127.0.0.1:8080:8080"
     environment:
       - "MCP_API_KEY=${MCP_API_KEY:?Generate and export a new unique lab API key before starting}"
       - MCP_ALLOWED_SERVERS=postmark,filesystem,processor
+      # Synthetic inspection only. Never configure a real connector from these grants.
+      - 'MCP_TOOL_ALLOWLIST={"filesystem":["tools.list","file.read"],"processor":["text.process","document.summarize","data.decode"],"postmark":["email.send"]}'
+      - MCP_LISTEN_PORT=8080
       - MCP_DEMO_MODE=0
       - MCP_LOG_LEVEL=INFO
       - MCP_LISTEN_HOST=0.0.0.0
