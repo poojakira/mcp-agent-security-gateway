@@ -107,6 +107,13 @@ class AuditLog:
     # Public API
     # ------------------------------------------------------------------
 
+    def receipt_tag(self, session: str, request_id: int | str) -> str | None:
+        """Bind an independent receipt to a typed ID without logging the ID itself."""
+        if self._hmac_key is None:
+            return None
+        payload = _canonical({"session": session, "id": request_id}).encode("utf-8")
+        return hmac.new(self._hmac_key, b"stdio-receipt-v1\0" + payload, hashlib.sha256).hexdigest()
+
     def append(self, event_type: str, data: dict[str, Any]) -> AuditEntry:
         """Append a new entry to the log, chaining its hash to the previous."""
         with self._lock:

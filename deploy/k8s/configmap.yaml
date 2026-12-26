@@ -17,6 +17,8 @@ data:
   MCP_LOG_LEVEL: "INFO"
   # Conservative example. Replace with the exact server IDs approved in your environment.
   MCP_ALLOWED_SERVERS: "github"
+  # Replace the empty map with reviewed per-server lists before enabling tools.
+  MCP_TOOL_ALLOWLIST: '{}'
   MCP_ALLOW_ANONYMOUS: "false"
   MCP_MAX_PAYLOAD_KB: "512"
   MCP_WAL_PATH: "/data/mcp_monitor_wal.jsonl"

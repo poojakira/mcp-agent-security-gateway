@@ -421,6 +421,15 @@ def run_scenario(
         if "error" in response and response.get("status") == 0:
             actual_outcome = "connection_error"
             matched = False
+        elif (
+            "error" in response
+            or response.get("policy_code") not in (None, "ALLOWED")
+            or (type(response.get("allowed")) is not bool and response.get("blocked") is not True)
+            or (response.get("allowed") is True and response.get("blocked"))
+            or response.get("detector_errors")
+        ):
+            actual_outcome = "inconclusive"
+            matched = False
         elif response.get("allowed") is False or response.get("blocked"):
             actual_outcome = "block"
             matched = step.expected_outcome == "block"

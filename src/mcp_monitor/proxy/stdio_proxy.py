@@ -103,6 +103,7 @@ class SubprocessTransport:
     """Real transport that launches a subprocess and communicates via stdio."""
 
     def __init__(self, command: list[str]) -> None:
+        self.receipt_session = uuid.uuid4().hex
         self.command = command
         self._process: asyncio.subprocess.Process | None = None
         self._read_buffer: bytes = b""
@@ -114,7 +115,10 @@ class SubprocessTransport:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
-            env={k: v for k, v in os.environ.items() if not k.startswith("MCP_")},
+            env={
+                **{k: v for k, v in os.environ.items() if not k.startswith("MCP_")},
+                "GATEWAY_RECEIPT_SESSION": self.receipt_session,
+            },
         )
 
     async def stop(self) -> None:
@@ -400,6 +404,11 @@ class StdioMCPProxy:
         self.audit = audit_log
         self.command = command
         self._transport = transport or SubprocessTransport(command)
+        self._receipt_session = (
+            self._transport.receipt_session
+            if isinstance(self._transport, SubprocessTransport)
+            else uuid.uuid4().hex
+        )
         self._detector = detector or PromptInjectionDetector(enable_ml=False)
         self._adapter = MCPJSONRPCAdapter()
         # Rate limit tool calls at the proxy layer (separate from production/ server rate limiter).
@@ -443,9 +452,18 @@ class StdioMCPProxy:
     async def _exchange(self, raw_message: bytes) -> bytes:
         correlation = uuid.uuid4().hex
 
+        request_tags: list[str | None] = []
+
         def record(event: str, **fields: Any) -> None:
             self.audit.append(
-                event, {"correlation": correlation, "server": self._server_id, **fields}
+                event,
+                {
+                    "correlation": correlation,
+                    "server": self._server_id,
+                    "session": self._receipt_session,
+                    "request_tags": request_tags,
+                    **fields,
+                },
             )
 
         def invalid(code: int, reason: str) -> bytes:
@@ -479,6 +497,11 @@ class StdioMCPProxy:
                 if type(m["id"]) not in (str, int) or m["id"] in ids:
                     return invalid(-32600, "Invalid or duplicate request ID")
                 ids.append(m["id"])
+
+        request_tags = [
+            self.audit.receipt_tag(self._receipt_session, m["id"]) if "id" in m else None
+            for m in messages
+        ]
 
         def errors(code: int, text: str, data: dict | None = None) -> bytes:
             responses = [_build_error_response(i, code, text, data).rstrip(b"\n") for i in ids]
@@ -573,7 +596,14 @@ class StdioMCPProxy:
             record("stdio_outcome", execution="unknown", reason="transport_or_protocol")
             return errors(-32603, "Downstream outcome unknown")
         self._stats["allowed" if tool_count else "passthrough"] += 1
-        record("stdio_outcome", execution=outcome)
+        try:
+            record("stdio_outcome", execution=outcome)
+        except (OSError, RuntimeError):
+            # The caller needs the validated reply to avoid repeating an effect.
+            # The durable intent remains unknown until separately reconciled.
+            self._failed = True
+            self._running = False
+            logger.error("Outcome persistence failed. Session stopped. Reconcile receipts.")
         return response
 
     def _inspect(self, parsed: dict[str, Any]) -> InspectionResult:

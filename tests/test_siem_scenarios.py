@@ -123,3 +123,15 @@ def test_local_inspection_payload_uses_only_supported_fields(monkeypatch):
     monkeypatch.setattr(attack_simulations.urllib.request, "urlopen", local_only)
     attack_simulations._make_request("http://localhost", expected, "synthetic")
     assert received == [expected]
+
+
+@patch.object(attack_simulations.time, "sleep", lambda *_: None)
+def test_incomplete_inspection_is_never_positive_evidence(monkeypatch):
+    for reply in [
+        {"error": "bad envelope", "status": 400},
+        {},
+        {"allowed": False, "policy_code": "DENY_TOOL_NOT_ALLOWED"},
+    ]:
+        monkeypatch.setattr(attack_simulations, "_make_request", lambda *args, reply=reply: reply)
+        results = run_scenario(ALL_SCENARIOS[0], verbose=False)["results"]
+        assert all(not item["matched"] and item["actual"] == "inconclusive" for item in results)

@@ -228,3 +228,9 @@ Run these against your own environment. Record results in your onboarding notes.
 For the optional ATT&CK integration use `python -m pip install -e ".[attack]" -r requirements-attack.txt` from this checkout. The requirements file supplies the immutable Core source for the matching version in package metadata. The partner lab does not require this integration.
 
 HTTP shadow mode observes detector findings only for already authorized calls. Tool grants, dangerous-tool restrictions and egress policy remain mandatory. A persistence error stops further appends until the service is restarted with a verified chain. Inspect the last durable event before retrying an operation with an uncertain outcome.
+
+### Reconcile a lost outcome
+
+The child receives a random, nonsecret `GATEWAY_RECEIPT_SESSION`. A participating connector must record it and the typed JSON-RPC request ID in a separate receipt. With HMAC configured, use `audit.receipt_tag(session, request_id)` to match the journal's ordered `request_tags`. The demo checks these matches without copying arguments into receipts. Notifications and unkeyed sessions have no tags. Reused IDs in one session, absent receipts and untrusted connectors require manual investigation. A tag establishes correlation only.
+
+If the reply was validated before an outcome write fails, the proxy returns that reply and stops. The durable decision can still read unknown. Check the independent receipt before considering another attempt. Never infer permission to retry from a missing completion.

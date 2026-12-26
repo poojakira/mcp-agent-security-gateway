@@ -84,9 +84,15 @@ async def _run_with_policy(allowed_tools: set[str], calls, receipts: Path, audit
     results = []
     try:
         for request_id, tool, account in calls:
-            before = len(_receipts(receipts))
             response = await _send(proxy, _call(request_id, tool, account))
-            executed = len(_receipts(receipts)) > before
+            evidence = audit.tail(1)[0].data
+            candidates = receipts.read_text().splitlines() if receipts.exists() else []
+            executed = any(
+                receipt["executed"] == tool
+                and receipt["session"] == evidence["session"]
+                and audit.receipt_tag(receipt["session"], receipt["id"]) in evidence["request_tags"]
+                for receipt in map(json.loads, candidates)
+            )
             explanation = engine.evaluate({"name": tool, "server_id": SERVER_ID, "arguments": {}})
             entry = audit.tail(1)[0]
             event = telemetry.build_event(

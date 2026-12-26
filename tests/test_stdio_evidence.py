@@ -178,3 +178,37 @@ def test_stop_bounds_both_waits(monkeypatch):
         asyncio.run(transport.stop())
     child.kill.assert_called_once()
     assert len(timeouts) == 2 and all(0 < n <= 5 for n in timeouts)
+
+
+def test_outcome_write_failure_preserves_validated_reply_and_stops(tmp_path, monkeypatch):
+    p = proxy(tmp_path)
+    persist = p.audit._persist
+
+    def fail_outcome(entry):
+        if entry.event_type == "stdio_outcome":
+            raise OSError("simulated disk failure")
+        persist(entry)
+
+    monkeypatch.setattr(p.audit, "_persist", fail_outcome)
+    reply = json.loads(asyncio.run(p.handle_message(request(17))))
+    assert reply["id"] == 17 and "result" in reply
+    with pytest.raises(RuntimeError):
+        asyncio.run(p.handle_message(request(18)))
+    assert p._transport.sent == [17]
+    restarted = proxy(tmp_path)
+    entry = restarted.audit.entries[-1]
+    assert entry.data["execution"] == "unknown"
+    tag = restarted.audit.receipt_tag(entry.data["session"], 17)
+    assert tag and entry.data["request_tags"] == [tag]
+    assert tag != restarted.audit.receipt_tag(entry.data["session"], "17")
+    assert tag != restarted.audit.receipt_tag("other-session", 17)
+
+
+def test_correlate_partial_batch_without_raw_arguments_or_ids(tmp_path):
+    p = proxy(tmp_path)
+    frames = [json.loads(request("synthetic-id-" + str(n))) for n in [1, 2]]
+    asyncio.run(p.handle_message(json.dumps(frames).encode()))
+    entry = p.audit.entries[0]
+    session = entry.data["session"]
+    assert entry.data["request_tags"] == [p.audit.receipt_tag(session, f["id"]) for f in frames]
+    assert "synthetic-id" not in str(entry.data) and "private-fixture" not in str(entry.data)
