@@ -25,6 +25,7 @@ import hashlib
 import hmac
 import json
 import os
+import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -84,6 +85,7 @@ class AuditLog:
     """
 
     def __init__(self, log_file: str, hmac_key: str | bytes | None = None) -> None:
+        self._lock = threading.RLock()
         self._log_file = Path(log_file)
         self._entries: list[AuditEntry] = []
         self._hmac_key: bytes | None = self._resolve_key(hmac_key)
@@ -106,6 +108,10 @@ class AuditLog:
 
     def append(self, event_type: str, data: dict[str, Any]) -> AuditEntry:
         """Append a new entry to the log, chaining its hash to the previous."""
+        with self._lock:
+            return self._append(event_type, data)
+
+    def _append(self, event_type: str, data: dict[str, Any]) -> AuditEntry:
         prev_hash = self._entries[-1].entry_hash if self._entries else "0" * 64
 
         entry = AuditEntry(
@@ -114,8 +120,8 @@ class AuditLog:
             prev_hash=prev_hash,
         )
         entry.entry_hash = entry.compute_hash(self._hmac_key)
-        self._entries.append(entry)
         self._persist(entry)
+        self._entries.append(entry)
         return entry
 
     def verify_chain(self) -> tuple[bool, int | None]:
@@ -159,8 +165,11 @@ class AuditLog:
     def _persist(self, entry: AuditEntry) -> None:
         """Append a single entry to the log file."""
         self._log_file.parent.mkdir(parents=True, exist_ok=True)
-        with self._log_file.open("a", encoding="utf-8") as f:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+        with os.fdopen(os.open(self._log_file, flags, 0o600), "a", encoding="utf-8") as f:
             f.write(json.dumps(asdict(entry)) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
 
     def _load(self) -> None:
         """Load existing entries from the log file."""

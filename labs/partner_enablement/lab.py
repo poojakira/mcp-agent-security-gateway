@@ -142,8 +142,8 @@ def diagnose(
     if path == "http" and tool in SENSITIVE_TOOLS:
         return Diagnosis(
             "missing_capability",
-            "The HTTP control plane has no tool authorization (PD-004)",
-            "Use the stdio path for sensitive tools until PD-004 ships.",
+            "HTTP inspection cannot execute an approved action (PD-004)",
+            "Check the server grant. Use stdio for routed enforcement and separate connector receipts.",
             code,
         )
     return Diagnosis(

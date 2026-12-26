@@ -35,8 +35,8 @@ These are **intended** users. The only external user to date is Cerberus, a secu
 | Prompt-injection detector (heuristic) | Stdio proxy, HTTP control plane | Shipped | Synthetic fixtures only |
 | PII and exfiltration detectors (heuristic) | HTTP control plane only | Shipped | Synthetic fixtures only |
 | Server registration check | HTTP control plane | Shipped | Verified Dec 25 |
-| **Tool allowlist on HTTP path** | HTTP control plane | **Missing** | See PD-004 |
-| Hash-chained audit (HMAC when `MCP_AUDIT_HMAC_KEY` is set) | HTTP control plane writes entries automatically. The stdio proxy does **not** write audit entries; the demo appends them itself | Shipped (HTTP); missing (stdio) | `monitor.py` audit calls; demo step 5 |
+| **Tool allowlist on HTTP path** | HTTP control plane | Implemented for explicit server grants | See PD-004 |
+| Hash-chained audit | Both paths, HMAC when configured | Local custody | Proxy writes decisions and replies separately |
 | Privacy-preserving identity telemetry | Library | Shipped | Partner-verified (Cerberus) |
 | OS-level isolation of MCP servers | n/a | **Not implemented** | Release assessment |
 | Full MCP conformance, cancellation, concurrency | n/a | Not verified | Release assessment |
@@ -49,10 +49,10 @@ It is not an endpoint agent, network firewall, DLP product or OS sandbox. It doe
 ## Requirements
 
 **Functional**
-- F1. Deny any `tools/call` whose tool is not explicitly allowed. *(Met on stdio; not met on HTTP.)*
+- F1. Deny any `tools/call` whose tool is not explicitly allowed. *(Enforced on stdio and evaluated on HTTP.)*
 - F2. Return a machine-readable reason with every decision. *(Met.)*
 - F3. Never forward a denied call to the server. *(Met on stdio; verified by server receipts.)*
-- F4. Record every decision in a tamper-evident log. *(Met on HTTP when an HMAC key is set. Not met on stdio: the proxy writes no audit entries.)*
+- F4. Record every decision in a tamper-evident log. *(Both paths record decisions. Use HMAC and single-writer storage.)*
 - F5. Emit per-identity telemetry without raw credentials or addresses. *(Met.)*
 
 **Security**
@@ -91,8 +91,11 @@ Decisions marked **historical** are recovered from commits and PRs. Decisions ma
 - **Decision:** treat any detector error as INDETERMINATE and block in enforcement mode (`fabcf7b`).
 - **Trade-off:** availability for security. A broken detector stops agents until fixed.
 
-### PD-004 (Dec 2026) · Next priority: tool authorization on the HTTP path
-- **Problem:** partners who cannot route through stdio (agents that call tools in-process) get no per-tool authorization. The HTTP path allows `shell_exec` on a registered server.
+### PD-004 (Dec 2026) · HTTP tool authorization
+
+This candidate requires an exact per-server tool grant. Both paths use the shared policy engine. The HTTP result says nothing about external execution. The following alternatives describe the original decision.
+
+- **Original gap (December 25):** partners who cannot route through stdio (agents that call tools in-process) get no per-tool authorization. The HTTP path allows `shell_exec` on a registered server.
 - **Evidence:** reproduced December 25, 2026 against `main`.
 - **Options considered:**
 
@@ -120,8 +123,8 @@ Today the main cost for a partner is not a missing protocol feature. It is not k
 | Issue templates and triage process | Feedback had no structured entry point | **Shipped** | Needed before asking partners for feedback |
 | Partner enablement lab (simulated Microsoft connector) | Partners cannot tell enablement gaps from product gaps; sensitive actions need human approval | **Shipped (local prototype)** | See [labs/partner_enablement](../labs/partner_enablement/README.md) |
 | Built-in approval step for sensitive tools | The lab implements approval outside the gateway | Planned | Every partner would otherwise rebuild it |
-| Tool authorization on HTTP path (PD-004) | Inconsistent rules between paths | **Planned, next** | Highest security impact per unit of effort |
-| Audit logging in the stdio proxy | Decisions on the enforcing path leave no audit record unless the integrator writes one | Planned | Same rule on both paths; small change using the existing `AuditLog` |
+| Tool authorization on HTTP path (PD-004) | Configuration errors | Implemented | Grant only the explicit tools for each registered server |
+| Audit logging in the stdio proxy | Unknown execution after interruption | Implemented | Persist before forwarding, correlate the reply and reconcile independent receipts |
 | Per-tool decision metrics | Operators cannot see which tools are denied and why | Planned | Supports the troubleshooting-time KPI |
 | Shared fingerprint test vector in telemetry docs | Salt mismatches found late | Planned | Direct lesson from Cerberus |
 | Externally anchored audit | Local audit log can be deleted | Deferred | Needs a deployment target to anchor to |
@@ -149,9 +152,9 @@ Today the main cost for a partner is not a missing protocol feature. It is not k
 | Time to first verified integration | Clone to acceptance tests A1–A4 passing in the partner's own environment | n/a (duration) | Partner onboarding notes | 108.5 s demo-only, maintainer | Set after three partner runs; no target until then | Whether onboarding docs or install need work |
 | Integration failure rate | Partner onboardings that stop before A4 | Stopped / started | Issue tracker label `onboarding` | None | None until data exists | Docs vs. product fix |
 | Unauthorized execution in controlled tests | Denied calls that appear in server receipts | Receipts with denied tool / denied calls | Demo and acceptance test A3 | 0 / 1 | Must stay 0 | Release blocker if non-zero |
-| Decision path consistency | Requests that get the same decision on stdio and HTTP | Matching / tested requests | New parity test (PD-004) | Known mismatch for denylisted and non-allowlisted tools | 100% | Whether PD-004 is done |
+| Decision path consistency | Requests that get the same decision on stdio and HTTP | Matching / tested requests | New parity test (PD-004) | Historical mismatch. See current parity tests | 100% | Whether PD-004 is done |
 | Troubleshooting time | Time from a partner's issue to a documented cause | Duration | Issue timestamps | None | None until data exists | Which docs to improve |
-| Audit completeness | Decisions with an audit entry | Entries / decisions | Audit log vs. proxy stats | Stdio proxy alone: 0% (no audit writes). Demo with integrator-written entries: 3 / 3 | 100% | Release gate |
+| Audit completeness | Decisions with a record | Compare the proxy log with independent receipts | Synthetic fixtures only | Every mediated frame | Investigate unmatched sends before retries |
 
 There are no adoption, usage, retention or revenue figures because there are no production users.
 
@@ -162,7 +165,7 @@ There are no adoption, usage, retention or revenue figures because there are no 
 | Full suite passes on `main` | Yes (806 passed, Dec 25) |
 | Reviewed release assessment | PARTIAL (Nov 18 candidate) |
 | Stdio proxy production mode | Refuses to start by design |
-| HTTP path tool authorization | Missing (PD-004) |
+| HTTP path tool authorization | Implemented for registered servers with explicit tool grants |
 | Independent security review of current source | Not done |
 | Partner-run acceptance tests | Not done outside Cerberus test events |
 

@@ -1,13 +1,4 @@
-"""Decision parity between the stdio proxy and the HTTP control plane.
-
-The stdio proxy applies the PolicyEngine (tool allowlist and dangerous-tool
-denylist). The HTTP ``/v1/inspect_call`` path currently does not. These tests
-pin today's behavior so the gap is visible in CI and cannot change silently.
-
-When PD-004 (docs/PRODUCT.md) is implemented, the ``xfail(strict=True)`` tests
-will start passing, strict xfail will fail the suite, and whoever fixes the gap
-must remove the marker. That is intentional.
-"""
+"""Authorization parity with independent downstream receipts."""
 
 from __future__ import annotations
 
@@ -30,20 +21,17 @@ FIXTURE = ROOT / "scripts" / "demo_fixture_server.py"
 SERVER = "identity-tools"
 
 
-def _http_server() -> ProductionServer:
+def _http_server(grants='{"identity-tools":["lookup_account","shell_exec"]}') -> ProductionServer:
     env = {
         "MCP_LISTEN_PORT": "0",
         "MCP_SHADOW_MODE": "false",
         "MCP_LOG_LEVEL": "WARNING",
         "MCP_ALLOW_ANONYMOUS": "false",
         "MCP_ALLOWED_SERVERS": SERVER,
+        "MCP_TOOL_ALLOWLIST": grants,
     }
     with patch.dict(os.environ, env):
         return ProductionServer(config=Config())
-
-
-class AuthorizationGap(AssertionError):
-    """A valid HTTP response allowed a tool that the stdio proxy denies."""
 
 
 def _http_allowed(tool: str) -> bool:
@@ -89,12 +77,46 @@ def test_http_rejects_unregistered_server():
     assert status == 200 and result["allowed"] is False
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AuthorizationGap,
-    reason="PD-004: HTTP control plane does not apply the dangerous-tool denylist yet",
+@pytest.mark.parametrize(
+    "tool, expected",
+    [
+        ("lookup_account", True),
+        ("shell_exec", False),
+        ("disable_account", False),
+        (" lookup_account", False),
+        ("lookup_account\n", False),
+        ("lookup/account", False),
+    ],
 )
-def test_http_denies_dangerous_tool_like_stdio():
-    # Setup, status and response-shape errors raise ordinary exceptions and fail.
-    if _http_allowed("shell_exec"):
-        raise AuthorizationGap("HTTP allowed shell_exec; stdio denies it")
+def test_equivalent_authorization(tool, expected, tmp_path):
+    assert _http_allowed(tool) is expected
+    assert _stdio_allowed(tool, tmp_path) is expected
+    assert (tmp_path / "receipts.jsonl").exists() is expected
+
+
+def test_missing_and_ambiguous_configuration():
+    status, result = _http_server("{}")._handle_inspect_call(
+        b'{"server_id":"identity-tools","name":"lookup_account"}', "t", "s"
+    )
+    assert status == 200 and result["allowed"] is False
+    assert result["execution"] == "not_observed"
+    for config in [
+        '{"other":["x"]}',
+        '{"identity-tools":"x"}',
+        '{"identity-tools":[],"identity-tools":["x"]}',
+        '{"identity-tools":["x "]}',
+    ]:
+        with pytest.raises(ValueError):
+            _http_server(config)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"name":"disable_account","name":"lookup_account","server_id":"identity-tools"}',
+        b'{"name":"lookup_account","server_id":"identity-tools","tool":"other"}',
+        b'{"name":"lookup_account","server_id":"identity-tools","arguments":{"x":1,"x":2}}',
+    ],
+)
+def test_http_rejects_ambiguous_envelope(body):
+    assert _http_server()._handle_inspect_call(body, "t", "s")[0] == 400
