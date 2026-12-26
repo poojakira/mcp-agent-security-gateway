@@ -300,8 +300,8 @@ jobs:
           push: false
           load: true
           tags: local/test:${{ github.sha }}
-          # Docker Official Python mirror avoids Docker Hub anonymous pull throttling.
-          build-args: PYTHON_BASE_IMAGE=public.ecr.aws/docker/library/python:3.11-slim
+          # Pin the official Python index by digest. ECR throttled this runner on consecutive builds.
+          build-args: PYTHON_BASE_IMAGE=mirror.gcr.io/library/python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 
       - name: Smoke test final runtime image (no external pilot traffic)
         shell: bash
