@@ -34,7 +34,7 @@ Expected output ends with `Partner demo invariants passed.` The demo runs the re
 | 2 | `disable_account` is not on the allowlist | `allowed=False`, `reason=DENY_TOOL_NOT_ALLOWED`, `executed_at_server=False` |
 | 3 | The operator adds `disable_account` to the allowlist | `before` and `after` policy sets |
 | 4 | The same call is sent again | `allowed=True`, `executed_at_server=True` |
-| 5 | The proxy writes decisions before forwarding and records replies separately | `chain_intact=True`. A copy with the denied decision edited to "allowed" fails at entry 1 |
+| 5 | The proxy writes decisions before forwarding and records replies separately | `chain_intact=True`. A copy with the first recorded outcome altered fails verification at zero-based entry 1 |
 | 6 | Each call produces a partner telemetry event | No raw credential or IP address in the events. Re-sending the same logical event reuses its fingerprint |
 
 `server_receipts` lists the calls the server actually executed. It is the ground truth: a denied call must never appear there.
@@ -178,6 +178,17 @@ If your product consumes per-identity telemetry, the gateway can build events wi
 - A 64-character hex salt is decoded to 32 bytes before hashing. Other salts are used as UTF-8. **Agree on the salt format with a shared test vector before sending real events.** A mismatch here was the main defect found during the Cerberus integration.
 - Each logical event has a stable `event_fp`. Retries resend the same stored envelope, so a receiver can drop duplicates.
 - `tokens_in` and `tokens_out` are 0 where the gateway has no token accounting.
+
+### Shared synthetic test vectors
+
+Compare the first 32 lowercase hex characters of HMAC-SHA256 on both sides. Use these public fixtures only in tests.
+
+| Input | Test salt | Expected fingerprint |
+| --- | --- | --- |
+| Credential `synthetic-client` | Bytes 0 through 31 in order, supplied as 64 hexadecimal characters | `b7d53207e12963c6e106c5fee30c1519` |
+| Event ID `trace-abc:span-123` | UTF-8 text `tenant-test-salt` | `8ca91c1f7778f80f1e5c3ec0ab170428` |
+
+Prefix the event ID with `evt:` exactly once before computing the event fingerprint. If only the first vector differs, check hex decoding. If only the second differs, check the prefix and UTF-8 encoding.
 
 ## 8. Acceptance tests for your integration
 
