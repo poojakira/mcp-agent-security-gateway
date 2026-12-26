@@ -1,0 +1,23 @@
+name: Documentation gap
+description: The docs were wrong, missing or unclear.
+labels: ["triage", "documentation-gap"]
+body:
+  - type: input
+    id: doc
+    attributes:
+      label: Which document and section?
+      placeholder: docs/PARTNER_ONBOARDING.md, section 5
+    validations: {required: true}
+  - type: textarea
+    id: problem
+    attributes:
+      label: What was wrong or missing?
+    validations: {required: true}
+  - type: textarea
+    id: impact
+    attributes:
+      label: What did it cause?
+      description: For example, time lost or a wrong configuration.
+  - type: textarea
+    id: suggestion
+    attributes: {label: Suggested wording or fix}

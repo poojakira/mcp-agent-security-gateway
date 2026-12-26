@@ -14,6 +14,9 @@ COPY tests ./tests
 # This source-only measurement helper is imported by a builder-stage regression test.
 # It is intentionally not copied into the runtime stage.
 COPY scripts/measure_incident_response.py ./scripts/measure_incident_response.py
+# Partner demo scripts are exercised by builder-stage tests only; not copied to runtime.
+COPY scripts/partner_demo.py scripts/demo_fixture_server.py ./scripts/
+COPY labs ./labs
 COPY detection_rules ./detection_rules
 COPY Dockerfile docker-compose.yml locustfile.py ./
 COPY deploy ./deploy

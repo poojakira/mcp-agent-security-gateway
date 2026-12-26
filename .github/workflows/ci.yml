@@ -51,13 +51,13 @@ jobs:
         run: python .github/scripts/test_ci_install_failure.py
 
       - name: Lint with Ruff
-        run: ruff check src/ tests/ poster/render_poster.py scripts/recruiter_demo.py --output-format=github
+        run: ruff check src/ tests/ poster/render_poster.py scripts/recruiter_demo.py scripts/partner_demo.py scripts/demo_fixture_server.py labs/ --output-format=github
 
       - name: Run Ruff Formatter Check
         run: |
           ruff format --diff tests/test_live_stdio_policy_backport.py
           ruff format --diff src/mcp_monitor/proxy/stdio_proxy.py
-          ruff format --check src/ tests poster/render_poster.py scripts/recruiter_demo.py
+          ruff format --check src/ tests poster/render_poster.py scripts/recruiter_demo.py scripts/partner_demo.py scripts/demo_fixture_server.py labs/
 
       - name: Focused Pyright gate
         run: PYTHONPATH=src pyright src/mcp_monitor/detectors src/mcp_monitor/audit tests/test_prompt_injection.py tests/test_pii_detector.py tests/test_audit_log.py
@@ -134,7 +134,8 @@ jobs:
             --cov-report=xml:coverage.xml \
             --cov-fail-under=77 \
             -W error::DeprecationWarning \
-            -W error::PendingDeprecationWarning
+            -W error::PendingDeprecationWarning \
+            -W "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"
 
       - name: Upload coverage report
         if: always()
