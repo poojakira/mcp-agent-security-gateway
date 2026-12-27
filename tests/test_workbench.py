@@ -101,7 +101,7 @@ def test_denials_never_reach_actual_tool(raw):
 
 def test_tool_rejects_cross_workspace_path_even_with_permission_comparator():
     report = run(request("read_note", {"path": "../other/note.txt"}), guarded=False)
-    assert report["outcome"] == "CONFIRMED_FAILED"
+    assert report["outcome"] == "REPORTED_FAILURE"
     assert report["tool_state"]["note"] == INITIAL_NOTE
     assert "Only disposable note.txt" in report["responses"][0]["result"]["content"][0]["text"]
 
@@ -128,6 +128,8 @@ def test_tool_notification_never_claims_completion_from_receipt_alone():
     assert report["outcome"] == "NOT_INVOKED"
     assert report["tool_state"]["receipts"] == []
     assert report["tool_state"]["note"] == INITIAL_NOTE
+    # A receipt without a reply would still require reconciliation.
+    assert runtime.classify_outcome(1, [], [{"id": None}], None, message).startswith("UNKNOWN")
 
 
 def test_repeat_count_is_reproducible_configuration_evidence():
@@ -236,3 +238,46 @@ def test_http_origin_host_body_limits_rate_limit_and_real_engine():
         server.shutdown()
         server.server_close()
         thread.join()
+
+
+@pytest.mark.parametrize(
+    "flags,receipt_ids,error,expected",
+    [
+        ([False, True], [1, 1], None, "UNKNOWN / REQUIRES_RECONCILIATION"),
+        ([True, True], [1, 1], None, "REPORTED_FAILURE"),
+        ([False, False], [1, 1], None, "CONFIRMED_SUCCEEDED"),
+        ([False], [2], None, "UNKNOWN / REQUIRES_RECONCILIATION"),
+        ([False, False], [1], None, "UNKNOWN / REQUIRES_RECONCILIATION"),
+        ([False], [1], "TimeoutError", "UNKNOWN / REQUIRES_RECONCILIATION"),
+    ],
+)
+def test_outcome_requires_complete_consistent_fixture_evidence(flags, receipt_ids, error, expected):
+    responses = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"content": [{"type": "text", "text": "reply"}], "isError": flag},
+        }
+        for flag in flags
+    ]
+    receipts = [{"id": value, "tool": "read_note"} for value in receipt_ids]
+    assert (
+        runtime.classify_outcome(
+            len(flags), responses, receipts, error, json.loads(request("read_note"))
+        )
+        == expected
+    )
+
+
+def test_outcome_rejects_wrong_tool_boolean_id_and_empty_reply():
+    message = json.loads(request("read_note"))
+    reply = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {"content": [{"type": "text", "text": "ok"}], "isError": False},
+    }
+    receipt = {"id": 1, "tool": "read_note"}
+    for evidence in (dict(receipt, id=True), dict(receipt, tool="append_note")):
+        assert runtime.classify_outcome(1, [reply], [evidence], None, message).startswith("UNKNOWN")
+    reply["result"]["content"] = []
+    assert runtime.classify_outcome(1, [reply], [receipt], None, message).startswith("UNKNOWN")

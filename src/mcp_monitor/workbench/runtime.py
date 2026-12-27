@@ -97,6 +97,59 @@ class FixtureTransport(SubprocessTransport):
         await super().send(framed)
 
 
+def classify_outcome(tool_sends: int, responses: list, receipts: list, error, request: dict) -> str:
+    """Classify only complete, correlated first-party fixture evidence.
+
+    A mixed or incomplete sequence cannot establish one aggregate outcome.
+    Even a confirmed fixture failure is not a general rollback guarantee.
+    """
+    unknown = "UNKNOWN / REQUIRES_RECONCILIATION"
+    if tool_sends == 0:
+        return "NOT_INVOKED" if not receipts else unknown
+    if error or not isinstance(request, dict) or not tool_sends == len(responses) == len(receipts):
+        return unknown
+    params = request.get("params")
+    if request.get("method") != "tools/call" or not isinstance(params, dict):
+        return unknown
+    flags = []
+    for response, receipt in zip(responses, receipts, strict=True):
+        if not isinstance(response, dict) or not isinstance(receipt, dict):
+            return unknown
+        if (
+            response.get("jsonrpc") != "2.0"
+            or type(response.get("id")) not in (str, int)
+            or type(response["id"]) is not type(request.get("id"))
+            or response["id"] != request["id"]
+            or type(receipt.get("id")) is not type(response["id"])
+            or not isinstance(params.get("name"), str)
+            or receipt.get("tool") != params["name"]
+        ):
+            return unknown
+        if response["id"] != receipt.get("id"):
+            return unknown
+        result = response.get("result")
+        if (
+            "error" in response
+            or not isinstance(result, dict)
+            or not isinstance(result.get("content"), list)
+            or not result["content"]
+            or any(
+                not isinstance(block, dict)
+                or block.get("type") != "text"
+                or not isinstance(block.get("text"), str)
+                for block in result["content"]
+            )
+            or type(result.get("isError")) is not bool
+        ):
+            return unknown
+        flags.append(result["isError"])
+    if all(flags):
+        return "REPORTED_FAILURE"
+    if not any(flags):
+        return "CONFIRMED_SUCCEEDED"
+    return unknown
+
+
 async def execute(
     raw: str, preset: str = "read-only", guarded: bool = True, repeats: int = 1
 ) -> dict:
@@ -186,25 +239,7 @@ async def execute(
             if receipts_path.exists()
             else []
         )
-        if transport.tool_sends == 0:
-            outcome = "NOT_INVOKED"
-        elif error:
-            outcome = "UNKNOWN / REQUIRES_RECONCILIATION"
-        elif any("error" in item or item.get("result", {}).get("isError") for item in responses):
-            outcome = "CONFIRMED_FAILED"
-        elif (
-            receipts
-            and len(receipts) == len(responses)
-            and all(
-                isinstance(item.get("result"), dict)
-                and isinstance(item["result"].get("content"), list)
-                and item["result"].get("isError") is False
-                for item in responses
-            )
-        ):
-            outcome = "CONFIRMED_SUCCEEDED"
-        else:
-            outcome = "UNKNOWN / REQUIRES_RECONCILIATION"
+        outcome = classify_outcome(transport.tool_sends, responses, receipts, error, message)
         configuration = {
             "preset": preset,
             "guarded": guarded,
