@@ -6,9 +6,11 @@ alongside the Rust port in [`../rust`](../rust). It demonstrates a native,
 dependency-light enforcement core with an explicit, auditable duplicate-key
 rejection path.
 
-## STATUS: VERIFIED via containerized toolchain
+## Historical container run
 
-The host has no local C++ toolchain, so the code was compiled and tested inside
+The recorded results below have no pinned revision or execution date. Rerun the commands for current evidence.
+
+The code was compiled and tested inside
 the official `gcc:13` Docker image:
 
 ```

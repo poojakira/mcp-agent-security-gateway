@@ -602,6 +602,14 @@ class ProductionServer:
             self._logger.error("inspect_call failed: %s", type(exc).__name__)
             return 500, {"error": "Internal processing error"}
 
+        # Bound cardinality to trusted configuration. Never label by arbitrary caller text.
+        server, name = tool_call.get("server_id"), tool_call.get("name")
+        policy = self.config.tool_policies.get(server) if isinstance(server, str) else None
+        label = "unregistered"
+        if policy and isinstance(name, str) and name in (policy.allowed_tools or ()):
+            label = "configured." + name
+        self._metrics.record_decision(label, result.get("allowed") is True)
+
         # Inspection never executes a tool. Shadow mode cannot create authority.
         result["execution"] = "not_observed"
         result["shadow_mode"] = self.config.shadow_mode

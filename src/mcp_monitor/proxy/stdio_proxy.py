@@ -102,6 +102,8 @@ class Transport(Protocol):
 class SubprocessTransport:
     """Real transport that launches a subprocess and communicates via stdio."""
 
+    MAX_FRAME_BYTES = FRAME_LIMIT
+
     def __init__(self, command: list[str]) -> None:
         self.receipt_session = uuid.uuid4().hex
         self.command = command
@@ -133,7 +135,9 @@ class SubprocessTransport:
 
     async def send(self, data: bytes) -> None:
         """Send raw bytes to the downstream server's stdin."""
-        if self._process and self._process.stdin:
+        if not self._process or self._process.returncode is not None or not self._process.stdin:
+            raise RuntimeError("Downstream unavailable")
+        if self._process.stdin:
             self._process.stdin.write(data)
             await self._process.stdin.drain()
 
@@ -148,6 +152,8 @@ class SubprocessTransport:
         while True:
             # Check if we have a complete line in buffer
             newline_pos = self._read_buffer.find(b"\n")
+            if newline_pos > self.MAX_FRAME_BYTES:
+                raise RuntimeError("Downstream frame limit exceeded")
             if newline_pos != -1:
                 line = self._read_buffer[:newline_pos]
                 self._read_buffer = self._read_buffer[newline_pos + 1 :]
@@ -160,8 +166,8 @@ class SubprocessTransport:
             if not chunk:
                 raise RuntimeError("Downstream server closed stdout")
             self._read_buffer += chunk
-            if len(self._read_buffer) > FRAME_LIMIT:
-                raise ValueError("Downstream frame too large")
+            if len(self._read_buffer.partition(b"\n")[0]) > self.MAX_FRAME_BYTES:
+                raise RuntimeError("Downstream frame limit exceeded")
 
 
 # ---------------------------------------------------------------------------
@@ -438,11 +444,18 @@ class StdioMCPProxy:
         await self._transport.stop()
         logger.info("MCP proxy stopped. Stats: %s", self._stats)
 
+    @property
+    def session_failed(self) -> bool:
+        """A failed exchange or outcome write requires a new session."""
+        return self._failed
+
     async def handle_message(self, raw_message: bytes) -> bytes:
         """Serialize one exchange. A timeout invalidates this stream permanently."""
         async with self._lock:
             if self._failed:
-                raise RuntimeError("Stdio session must be restarted")
+                raise RuntimeError(
+                    "Stdio session must be restarted after uncertain downstream exchange"
+                )
             try:
                 return await self._exchange(raw_message)
             except BaseException:

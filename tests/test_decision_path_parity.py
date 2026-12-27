@@ -199,3 +199,27 @@ def test_detection_lab_inspection_grants(tmp_path):
         "processor": ["text.process", "document.summarize", "data.decode"],
         "postmark": ["email.send"],
     }
+
+
+def test_only_configured_labels_reach_http_metrics(tmp_path, monkeypatch):
+    monkeypatch.setenv("MCP_AUDIT_PATH", str(tmp_path / "audit"))
+    server = _http_server()
+    for tool in ("lookup_account", "shell_exec", "untrusted-fixture"):
+        body = json.dumps({"server_id": SERVER, "name": tool, "arguments": {}}).encode()
+        status, response = server._handle_inspect_call(body, "t", "s")
+        assert status == 200 and response["execution"] == "not_observed"
+    metrics = server._handle_metrics()[1]
+    assert 'tool="configured.lookup_account",decision="allow"} 1' in metrics
+    assert 'tool="configured.shell_exec",decision="deny"} 1' in metrics
+    assert 'tool="unregistered",decision="deny"} 1' in metrics
+    assert "untrusted-fixture" not in metrics
+
+
+def test_shared_fingerprints_and_numeric_overflow():
+    from mcp_monitor.production.identity_telemetry import fingerprint_value
+    from mcp_monitor.protocol.strict_json import decode
+
+    for vector in json.loads((ROOT / "docs/partner-fingerprints.json").read_text()):
+        assert fingerprint_value(vector["input"], vector["salt_hex"]) == vector["fingerprint"]
+    with pytest.raises(ValueError):
+        decode('{"amount":1e999}')

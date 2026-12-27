@@ -93,15 +93,15 @@ Decisions marked **historical** are recovered from commits and PRs. Decisions ma
 
 ### PD-004 (Dec 2026) · HTTP tool authorization
 
-This candidate requires an exact per-server tool grant. Both paths use the shared policy engine. The HTTP result says nothing about external execution. The following alternatives describe the original decision.
+Merged PR #212 requires an exact per-server tool grant. Both paths use the shared policy engine. The HTTP result says nothing about external execution. The following alternatives describe the original decision.
 
-- **Original gap (December 25):** partners who cannot route through stdio (agents that call tools in-process) get no per-tool authorization. The HTTP path allows `shell_exec` on a registered server.
+- **Original gap (December 25):** partners using HTTP lacked per-tool authorization. Before #212 the HTTP path allowed `shell_exec` on a registered server.
 - **Evidence:** reproduced December 25, 2026 against `main`.
 - **Options considered:**
 
 | Option | User value | Security impact | Effort | Risk |
 | --- | --- | --- | --- | --- |
-| A. Apply `PolicyEngine` on `/v1/inspect_call` | High: every integration path gets the same rules | Closes the gap | Small: the engine already exists | Breaking change for callers that rely on today's permissive behavior; there are no known production callers |
+| A. Apply `PolicyEngine` on `/v1/inspect_call` | High: every integration path gets the same rules | Closes the gap | Small: the engine already exists | Breaking change for callers that rely on the former permissive behavior; there are no known production callers |
 | B. Document the gap only | Low | Gap remains | None | Partners may assume parity |
 | C. OS-level sandbox for stdio servers | High for one path | Large | Large | Platform-specific; does not help the HTTP path |
 | D. Wider MCP protocol coverage | Medium | Small | Medium | Adds surface before the core rule is consistent |
@@ -113,7 +113,9 @@ This candidate requires an exact per-server tool grant. Both paths use the share
 - **Review condition:** revisit if a partner needs a path that cannot carry a policy configuration.
 
 ### PD-005 (Dec 2026) · Why integration ease and observability come before more protocol coverage
-Today the main cost for a partner is not a missing protocol feature. It is not knowing which path enforces what (PD-004) and not seeing why a call was denied. The demo shows that the reason codes are already present; they are not yet surfaced in metrics or a dashboard per tool. More MCP methods would widen what must be secured before the existing rules are consistent.
+PR #212 applies per-server grants on HTTP and records correlated stdio intent and outcome. HTTP inspection observes no execution. A downstream failure report does not establish rollback. An incomplete response requires reconciliation before retrying. The local Microsoft connector remains a simulation.
+
+The HTTP counter `mcp_tool_decisions_total` groups allow and deny decisions by configured tool, aggregating unknown names under `unregistered`. It excludes requests rejected before inspection and does not count tool effects. [Synthetic fingerprint vectors](partner-fingerprints.json) specify input text, hex-decoded tenant salt and expected truncated HMAC-SHA256. Use only for interoperability testing.
 
 ## Roadmap
 
@@ -126,7 +128,7 @@ Today the main cost for a partner is not a missing protocol feature. It is not k
 | Tool authorization on HTTP path (PD-004) | Configuration errors | Implemented | Grant only the explicit tools for each registered server |
 | Audit logging in the stdio proxy | Unknown execution after interruption | Implemented | Persist before forwarding, correlate the reply and reconcile independent receipts |
 | Per-tool decision metrics | Operators cannot see which tools are denied and why | Planned | Supports the troubleshooting-time KPI |
-| Shared fingerprint test vector in telemetry docs | Salt mismatches found late | Planned | Direct lesson from Cerberus |
+| Shared fingerprint test vector in telemetry docs | Salt mismatches found late | Implemented | Direct lesson from Cerberus |
 | Externally anchored audit | Local audit log can be deleted | Deferred | Needs a deployment target to anchor to |
 | Credential rotation | Manual key changes | Deferred | Matters once there is a real deployment |
 | OS sandbox for stdio servers | Compromised server not contained | Deferred | Large, platform-specific |
