@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 COPY tests ./tests
+COPY docs/partner-fingerprints.json ./docs/partner-fingerprints.json
 # Guided notebook fixtures are required by the complete builder-stage regression.
 # They remain source-only and are not copied into the final runtime image.
 COPY demo ./demo
