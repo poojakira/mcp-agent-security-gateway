@@ -107,3 +107,51 @@ def test_main_list(monkeypatch, capsys):
     attack_simulations.main()
     captured = capsys.readouterr()
     assert "Available Attack Scenarios" in captured.out
+
+
+def test_local_inspection_payload_uses_only_supported_fields(monkeypatch):
+    import io
+    import json
+
+    expected = {"name": "read", "server_id": "local", "arguments": {}}
+    received = []
+
+    def local_only(req, timeout):
+        received.append(json.loads(req.data))
+        return io.BytesIO(b'{"allowed":true}')
+
+    monkeypatch.setattr(attack_simulations.urllib.request, "urlopen", local_only)
+    attack_simulations._make_request("http://localhost", expected, "synthetic")
+    assert received == [expected]
+
+
+@patch.object(attack_simulations.time, "sleep", lambda *_: None)
+def test_incomplete_inspection_is_never_positive_evidence(monkeypatch):
+    for reply in [
+        {"error": "bad envelope", "status": 400},
+        {},
+        {"allowed": False, "policy_code": "DENY_TOOL_NOT_ALLOWED"},
+    ]:
+        monkeypatch.setattr(attack_simulations, "_make_request", lambda *args, reply=reply: reply)
+        results = run_scenario(ALL_SCENARIOS[0], verbose=False)["results"]
+        assert all(not item["matched"] and item["actual"] == "inconclusive" for item in results)
+
+
+@patch.object(attack_simulations.time, "sleep", lambda *_: None)
+def test_lab_runner_targets_the_inspection_listener(monkeypatch):
+    import pytest
+
+    observed = []
+
+    def inspect(url, call, session):
+        observed.append(url)
+        return {"allowed": True}
+
+    monkeypatch.delenv("MCP_GATEWAY_URL", raising=False)
+    monkeypatch.setattr(attack_simulations, "_make_request", inspect)
+    run_scenario(ALL_SCENARIOS[0], verbose=False)
+    monkeypatch.setattr(sys, "argv", ["attack_simulations", "--quiet"])
+    with pytest.raises(SystemExit) as result:
+        attack_simulations.main()
+    assert result.value.code == 1
+    assert set(observed) == {"http://127.0.0.1:8080"}

@@ -1,0 +1,53 @@
+{
+  "_notice": "SYNTHETIC DATA. Not from any Microsoft tenant. Field names follow the documented Microsoft Graph security alert (alert_v2) resource and Sentinel MCP triage tool parameters; values are invented. Domains use example.com and IPs use RFC 5737 documentation ranges.",
+  "incidents": [
+    {
+      "id": "inc-1001",
+      "displayName": "Possible password spray followed by risky sign-in",
+      "severity": "high",
+      "status": "active",
+      "createdDateTime": "2026-12-20T09:15:00Z",
+      "alertIds": ["al-2001", "al-2002"]
+    }
+  ],
+  "alerts": [
+    {
+      "id": "al-2001",
+      "incidentId": "inc-1001",
+      "title": "Password spray against multiple accounts",
+      "severity": "medium",
+      "status": "new",
+      "classification": "unknown",
+      "serviceSource": "microsoftDefenderForIdentity",
+      "detectionSource": "synthetic",
+      "createdDateTime": "2026-12-20T09:02:00Z",
+      "mitreTechniques": ["T1110.003"],
+      "evidence": [{"type": "ip", "value": "203.0.113.45"}, {"type": "user", "value": "alex@example.com"}],
+      "recommendedActions": "Review sign-ins from the source address and reset affected credentials."
+    },
+    {
+      "id": "al-2002",
+      "incidentId": "inc-1001",
+      "title": "Unfamiliar sign-in properties after failed attempts",
+      "severity": "high",
+      "status": "new",
+      "classification": "unknown",
+      "serviceSource": "microsoftEntraIdProtection",
+      "detectionSource": "synthetic",
+      "createdDateTime": "2026-12-20T09:10:00Z",
+      "mitreTechniques": ["T1078.004"],
+      "evidence": [{"type": "ip", "value": "203.0.113.45"}, {"type": "user", "value": "alex@example.com"}],
+      "recommendedActions": "Confirm with the user. Consider disabling the account and revoking sessions."
+    }
+  ],
+  "users": [
+    {"id": "u-alex", "userPrincipalName": "alex@example.com", "accountEnabled": true, "isPrivileged": false},
+    {"id": "u-admin", "userPrincipalName": "it-admin@example.com", "accountEnabled": true, "isPrivileged": true}
+  ],
+  "signIns": [
+    {"user": "alex@example.com", "ip": "203.0.113.45", "result": "failure", "time": "2026-12-20T09:00:10Z"},
+    {"user": "alex@example.com", "ip": "203.0.113.45", "result": "failure", "time": "2026-12-20T09:00:40Z"},
+    {"user": "alex@example.com", "ip": "203.0.113.45", "result": "success", "time": "2026-12-20T09:08:00Z"},
+    {"user": "alex@example.com", "ip": "198.51.100.7", "result": "success", "time": "2026-12-19T16:30:00Z"}
+  ]
+}

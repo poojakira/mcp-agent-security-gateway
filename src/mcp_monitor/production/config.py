@@ -8,6 +8,9 @@ from __future__ import annotations
 import os
 from hashlib import sha256
 
+from mcp_monitor.policy.policy_engine import PolicyEngine
+from mcp_monitor.protocol.strict_json import decode
+
 # Hash of a publicly exposed demonstration gateway credential. New instances
 # must reject it even if an operator manually reconfigures the old value.
 # This does not rotate/revoke secrets in running, unpatched deployments.
@@ -39,6 +42,18 @@ class Config:
         self.allowed_servers: set[str] = self._parse_allowed_servers(
             os.environ.get("MCP_ALLOWED_SERVERS", "")
         )
+        grants = decode(os.environ.get("MCP_TOOL_ALLOWLIST") or "{}")
+        if not isinstance(grants, dict) or any(
+            server not in self.allowed_servers
+            or not isinstance(tools, list)
+            or not all(isinstance(tool, str) for tool in tools)
+            for server, tools in grants.items()
+        ):
+            raise ValueError("MCP_TOOL_ALLOWLIST must map registered servers to tool lists")
+        self.tool_policies = {
+            server: PolicyEngine(allowed_servers={server}, allowed_tools=set(tools))
+            for server, tools in grants.items()
+        }
         self.max_payload_kb: float = float(os.environ.get("MCP_MAX_PAYLOAD_KB", "100"))
         self.wal_path: str | None = os.environ.get("MCP_WAL_PATH")
         self.audit_path: str | None = os.environ.get("MCP_AUDIT_PATH")

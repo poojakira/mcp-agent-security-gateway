@@ -1,5 +1,3 @@
-> **Separate optional integration.** This is not the local execution workbench. Deployment commands and older service observations below have not been executed for the current documentation head. No public deployment or production approval is established. See [evidence status](../docs/EVIDENCE.md).
-
 # Detection Engineering Lab
 
 Lab environment for practicing detection engineering against MCP agent security events.
@@ -117,10 +115,7 @@ The lab requires a locally generated `MCP_API_KEY`; the formerly shared key has 
 # committed demonstration key: it remains visible in Git history.
 export MCP_API_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 
-# Optional persistence requires a writable native HOME; in a managed read-only
-# environment choose an operator-owned writable config directory instead.
-# Do not override HOME or change shared filesystem permissions.
-# Persist a newly generated lab-only credential outside the repository:
+# Optionally persist a newly generated lab-only credential outside the repository:
 umask 077
 mkdir -p "$HOME/.config/mcp-gateway"
 printf '%s' "$MCP_API_KEY" > "$HOME/.config/mcp-gateway/detection-lab-key"
@@ -146,6 +141,27 @@ python -m mcp_monitor.siem.attack_simulations --scenario all
 # http://localhost:5601
 # Navigate to: Security > Alerts
 ```
+
+### Interpreting the local inspection run
+
+The runner targets `http://127.0.0.1:8080/api/scan` by default. Clear stale
+`MCP_GATEWAY_URL` overrides before starting. Only send a disposable lab key to
+your own trusted local listener. No tool is invoked by this inspection endpoint.
+
+The separate lab Compose file grants the following synthetic calls for inspection.
+
+| Registered label | Tool names |
+| --- | --- |
+| filesystem | `tools.list`, `file.read` |
+| processor | `text.process`, `document.summarize`, `data.decode` |
+| postmark | `email.send` |
+
+The synthetic `filesystem` listing request should be allowed. An unexpected policy
+denial on this baseline means the run is inconclusive. Check the endpoint, key
+and Compose environment, then recreate the gateway. Other servers, writes and
+commands stay ungranted. A policy denial cannot prove detector performance, so
+the full catalog can report inconclusive steps and exit nonzero. Keep these
+restrictions in place. Do not copy synthetic grants to a real deployment.
 
 ### Run without Docker (tests only)
 
@@ -186,7 +202,11 @@ for m in matches:
 
 ## Elastic Detection Rules
 
-The repository TOML is a source format, not a Kibana import artifact. Convert/review it as compatible detection-rule NDJSON before using Kibana > Security > Rules > Import rules. No conversion/import command is verified by this documentation pass.
+Import `detection_rules/elastic_rules.toml` into Kibana:
+
+```
+Kibana > Security > Rules > Import rules
+```
 
 Or use the Elastic Detection Rules API:
 

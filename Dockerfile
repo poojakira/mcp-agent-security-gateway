@@ -1,5 +1,5 @@
 # MCP Security Gateway Monitor - Container Build
-ARG PYTHON_BASE_IMAGE=python:3.11-slim
+ARG PYTHON_BASE_IMAGE=python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 FROM ${PYTHON_BASE_IMAGE} AS builder
 
 WORKDIR /app
@@ -17,8 +17,11 @@ COPY demo ./demo
 # This source-only measurement helper is imported by a builder-stage regression test.
 # It is intentionally not copied into the runtime stage.
 COPY scripts/measure_incident_response.py ./scripts/measure_incident_response.py
+# Partner demo scripts are exercised by builder-stage tests only; not copied to runtime.
+COPY scripts/partner_demo.py scripts/demo_fixture_server.py ./scripts/
+COPY labs ./labs
 COPY detection_rules ./detection_rules
-COPY Dockerfile docker-compose.yml locustfile.py ./
+COPY Dockerfile docker-compose.yml docker-compose.detection-lab.yml locustfile.py ./
 COPY deploy ./deploy
 
 # Validate the package in the build stage; this is a build gate, not a deployment proof.

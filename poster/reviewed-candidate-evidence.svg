@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640" role="img" aria-labelledby="title desc">
+<title id="title">MCP Agent Security Gateway — reviewed candidate evidence</title><desc id="desc">Bounded, routed tool calls; fixed first-party child. Broader conformance and containment remain open. November 18, 2026 local candidate, PARTIAL.</desc>
+<rect width="960" height="640" rx="20" fill="#0b1525"/><rect x="28" y="28" width="904" height="584" rx="12" fill="none" stroke="#34506b"/>
+<g font-family="Arial, sans-serif" fill="#e6edf7"><text x="55" y="67" font-size="16" letter-spacing="2" fill="#80c7e8">POOJA KIRAN / ENGINEERING RESEARCH</text>
+<text x="55" y="119" font-size="34" font-weight="bold">MCP Agent Security Gateway</text><text x="55" y="153" font-size="21" fill="#adc5dc">Agent execution and policy enforcement</text>
+<path d="M55 181H905" stroke="#34506b"/><text x="55" y="222" font-size="18" fill="#adc5dc">REVIEWED LOCAL CANDIDATE · 18 NOV 2026 (ARIZONA)</text>
+<text x="55" y="303" font-size="68" font-weight="bold">834</text><text x="55" y="332" font-size="18" fill="#adc5dc">PASSING TESTS</text>
+<text x="355" y="303" font-size="68" font-weight="bold">81.80%</text><text x="355" y="332" font-size="18" fill="#adc5dc">LOCAL STATEMENT COVERAGE</text>
+<text x="760" y="303" font-size="68" font-weight="bold">0</text><text x="760" y="332" font-size="18" fill="#adc5dc">SKIPPED</text>
+<text x="55" y="370" font-size="17" fill="#adc5dc">Zero failures or errors in the cited main test run.</text>
+<path d="M55 392H905" stroke="#34506b"/><text x="55" y="432" font-size="23" font-weight="bold" fill="#ffca85">RELEASE ASSESSMENT: PARTIAL</text>
+<text x="55" y="468" font-size="19">Bounded, routed tool calls; fixed first-party child.</text><text x="55" y="496" font-size="19">Broader conformance and containment remain open.</text>
+<text x="55" y="533" font-size="16" fill="#adc5dc">Not default-branch CI, production readiness, or field effectiveness.</text>
+<text x="55" y="572" font-size="15" fill="#80c7e8">SOURCE d2e7b6ea7c1a · EVIDENCE ARCHIVE 4f83f01a3ed8</text>
+<text x="55" y="596" font-size="14" fill="#adc5dc">Full assessment and manifest: linked from the portfolio and repository README.</text></g></svg>

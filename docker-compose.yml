@@ -18,6 +18,7 @@ services:
       MCP_API_KEY: ${MCP_API_KEY:-}
       MCP_API_KEYS: ${MCP_API_KEYS:-}
       MCP_ALLOWED_SERVERS: ${MCP_ALLOWED_SERVERS:?set MCP_ALLOWED_SERVERS to approved comma-separated server IDs}
+      MCP_TOOL_ALLOWLIST: ${MCP_TOOL_ALLOWLIST:-}
       MCP_MAX_PAYLOAD_KB: 512
       MCP_WAL_PATH: /var/lib/mcp/wal.jsonl
       MCP_AUDIT_PATH: /var/lib/mcp/audit.jsonl
