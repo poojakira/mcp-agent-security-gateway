@@ -63,3 +63,22 @@ def test_final_audit_error_retains_observations(monkeypatch):
     assert report["audit"]["status"] == "WRITE_UNCONFIRMED"
     assert report["audit"]["chain_verified"] is False
     assert report["audit"]["entries"] == []
+
+
+def test_initialize_send_failure_is_not_a_tool_invocation(monkeypatch):
+    from mcp_monitor.workbench.runtime import FixtureTransport
+
+    send = FixtureTransport.send
+    sent = []
+
+    async def disconnect(self, data):
+        await send(self, data)
+        sent.append(json.loads(data)["method"])
+        raise OSError("handshake transport lost")
+
+    monkeypatch.setattr(FixtureTransport, "send", disconnect)
+    report = run_append()
+    assert sent == ["initialize"]
+    assert report["tool_state"]["receipts"] == []
+    assert report["error"]
+    assert report["outcome"] == "NOT_INVOKED"
