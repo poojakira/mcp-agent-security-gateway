@@ -39,6 +39,7 @@ class MetricsCollector:
         self._buckets = buckets
 
         # Counters
+        self._decisions: dict[tuple[str, str], int] = {}
         self._request_total: int = 0
         self._error_total: int = 0
         self._request_total_by_endpoint: dict[str, int] = {}
@@ -62,6 +63,12 @@ class MetricsCollector:
                 self._request_total_by_endpoint[endpoint] = (
                     self._request_total_by_endpoint.get(endpoint, 0) + 1
                 )
+
+    def record_decision(self, tool: str, allowed: bool) -> None:
+        """Only trusted, configured labels are supplied by the HTTP handler."""
+        key = (tool, "allow" if allowed else "deny")
+        with self._lock:
+            self._decisions[key] = self._decisions.get(key, 0) + 1
 
     def inc_error(self) -> None:
         """Increment error counter."""
@@ -116,6 +123,15 @@ class MetricsCollector:
             # Per-endpoint counters
             for endpoint, count in sorted(self._request_total_by_endpoint.items()):
                 lines.append(f'mcp_request_total{{endpoint="{endpoint}"}} {count}')
+
+            lines.append(
+                "# HELP mcp_tool_decisions_total HTTP authorization decisions, excluding execution."
+            )
+            lines.append("# TYPE mcp_tool_decisions_total counter")
+            for (tool, decision), count in sorted(self._decisions.items()):
+                lines.append(
+                    f'mcp_tool_decisions_total{{tool="{tool}",decision="{decision}"}} {count}'
+                )
 
             # error_total counter
             lines.append("# HELP mcp_error_total Total number of errors.")
