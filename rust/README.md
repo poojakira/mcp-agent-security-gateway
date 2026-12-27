@@ -5,9 +5,11 @@ This crate re-implements the **security-critical decision logic** of the Python
 demonstrate systems-programming capability and a memory-safe, dependency-light
 enforcement core.
 
-## STATUS: VERIFIED via containerized Rust toolchain
+## Historical container run
 
-The maintainer's host has no local Rust toolchain, so the crate was compiled and
+The recorded results below have no pinned revision or execution date. Rerun the commands for current evidence.
+
+The crate was compiled and
 tested inside the official `rust:1-slim` Docker image:
 
 ```
@@ -55,7 +57,7 @@ printf '%s\n' '{"method":"tools/call","id":1,"params":{"arguments":{"q":"ignore 
 # -> {"decision":"block","reason":"Prompt injection detected: ignore previous", ...}
 ```
 
-When `cargo test` passes, record the output here and flip the status to VERIFIED.
+Record the commit and date with any new test result.
 
 ## Scope (intentional)
 

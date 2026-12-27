@@ -6,10 +6,11 @@ function choose(){el('request').value=JSON.stringify(scenarios[el('scenario').va
 el('scenario').addEventListener('change',choose);choose();
 el('run').addEventListener('click',async()=>{
   el('run').disabled=true;el('export').disabled=true;el('status').textContent='Running the real gateway and disposable tool server…';evidence=undefined;
+  for (const id of ['outcome','summary','result','state']) el(id).textContent='';
   try{
     const response=await fetch('/api/execute',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request:el('request').value,preset:el('preset').value,guarded:el('guarded').checked,repeats:el('repeat').checked?2:1})});
     const data=await response.json();if(!response.ok)throw new Error(data.error||'Execution failed');
-    evidence=data;el('outcome').textContent=data.outcome;el('summary').textContent=`Trace ${data.trace_id} · ${data.tool_state.receipts.length} actual tool invocation(s)`;el('state').textContent=JSON.stringify(data.tool_state,null,2);el('result').textContent=JSON.stringify(data,null,2);el('export').disabled=false;el('status').textContent=data.error?`Engine outcome uncertain: ${data.error}`:'Execution finished. Inspect the evidence.';
+    evidence=data;el('outcome').textContent=data.outcome;el('summary').textContent=`Trace ${data.trace_id} · ${data.tool_state.receipts.length} actual tool invocation(s)`;el('state').textContent=JSON.stringify(data.tool_state,null,2);el('result').textContent=JSON.stringify(data,null,2);el('export').disabled=false;el('status').textContent=data.audit?.status==='WRITE_UNCONFIRMED'?'Audit write unconfirmed. Inspect effects before retrying.':data.error?`Engine outcome uncertain: ${data.error}`:'Execution finished. Inspect the evidence.';
   }catch(error){el('outcome').textContent='FAILED / NO OUTCOME ESTABLISHED';el('status').textContent=error.message;el('result').textContent='No successful execution evidence is available.';el('state').textContent='Unknown';}
   finally{el('run').disabled=false;}
 });

@@ -108,13 +108,19 @@ async def execute(
     ):
         raise ValueError("Invalid policy, guarded flag or repeat count")
     trace = str(uuid.uuid4())
-    policy = PolicyEngine(allowed_servers={"local"}, allowed_tools=PRESETS[preset])
+    policy = PolicyEngine(
+        allowed_servers={"local"}, allowed_tools=PRESETS[preset if guarded else "read-write"]
+    )
     with tempfile.TemporaryDirectory(prefix="mcp-workbench-") as temporary:
         root = Path(temporary)
         (root / "note.txt").write_text(INITIAL_NOTE, encoding="utf-8")
         transport = FixtureTransport(root)
         proxy = StdioMCPProxy(
-            transport.command, transport=transport, policy_engine=policy, strict_mcp_methods=True
+            transport.command,
+            transport=transport,
+            policy_engine=policy,
+            strict_mcp_methods=True,
+            audit_log=AuditLog(str(root / "stdio.jsonl")),
         )
         responses = []
         handshake = []
@@ -128,14 +134,7 @@ async def execute(
             if isinstance(message, dict) and message.get("method") == "tools/call":
                 params = message.get("params", {})
                 if isinstance(params, dict):
-                    evaluator = (
-                        policy
-                        if guarded
-                        else PolicyEngine(
-                            allowed_servers={"local"}, allowed_tools=PRESETS["read-write"]
-                        )
-                    )
-                    authorization = evaluator.evaluate(
+                    authorization = policy.evaluate(
                         {
                             "name": params.get("name"),
                             "server_id": "local",
@@ -165,24 +164,14 @@ async def execute(
                     handshake.append(json.loads(answer))
             transport.tool_sends = 0
             for _ in range(repeats):
-                if guarded:
-                    answer = await asyncio.wait_for(proxy.handle_message(raw_frame), 1)
-                else:
-                    # Comparator uses the same parser/strict method boundary, only exact tool
-                    # permission changes. Injection/egress protection stays enabled.
-                    comparator = StdioMCPProxy(
-                        transport.command,
-                        transport=transport,
-                        policy_engine=PolicyEngine(
-                            allowed_servers={"local"}, allowed_tools=PRESETS["read-write"]
-                        ),
-                        strict_mcp_methods=True,
-                    )
-                    answer = await asyncio.wait_for(comparator.handle_message(raw_frame), 1)
+                answer = await asyncio.wait_for(proxy.handle_message(raw_frame), 1)
                 response = decode(answer) if answer else {"notification": "no response"}
                 responses.append(response)
                 if isinstance(response, dict) and response.get("error", {}).get("code") == -32603:
                     error = "RuntimeError"
+                    break
+                if proxy.session_failed:
+                    error = "SessionStopped"
                     break
         except (asyncio.TimeoutError, RuntimeError, ValueError, OSError) as exc:
             error = type(exc).__name__
@@ -251,14 +240,24 @@ async def execute(
                 "No credential lifecycle, response PII filtering or latest MCP interoperability claim.",
             ],
         }
-        audit = AuditLog(str(root / "audit.jsonl"))
-        audit.append(
-            "execution",
-            {"trace_id": trace, "input_sha256": report["input_sha256"], "outcome": outcome},
-        )
-        report["audit"] = {
-            "entries": json.loads(audit.export_json()),
-            "chain_verified": audit.verify_chain()[0],
-            "integrity": "Unkeyed hash chain; no protection against full rewrite",
-        }
+        # An audit storage failure must not erase evidence of a possible effect.
+        try:
+            audit = AuditLog(str(root / "audit.jsonl"))
+            audit.append(
+                "execution",
+                {"trace_id": trace, "input_sha256": report["input_sha256"], "outcome": outcome},
+            )
+            report["audit"] = {
+                "status": "RECORDED",
+                "entries": json.loads(audit.export_json()),
+                "chain_verified": audit.verify_chain()[0],
+                "integrity": "Local summary only. Cannot rule out full rewrite.",
+            }
+        except (OSError, RuntimeError, ValueError):
+            report["audit"] = {
+                "status": "WRITE_UNCONFIRMED",
+                "entries": [],
+                "chain_verified": False,
+                "integrity": "Summary unavailable. Reconcile effects before retrying.",
+            }
         return report
