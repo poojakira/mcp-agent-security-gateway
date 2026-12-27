@@ -36,7 +36,8 @@ source ../mcp-check/bin/activate
 python -m pip install -r requirements-workbench-test.txt
 python -m pip install -e .
 python -m playwright install --with-deps chromium
-python -m pytest tests/ -q --cov=mcp_monitor --cov-fail-under=77
+mkdir -p ../workbench-evidence
+python -m pytest tests/ -q --cov=mcp_monitor --cov-fail-under=77 --cov-report=term-missing --cov-report=json:../workbench-evidence/coverage.json --junitxml=../workbench-evidence/junit.xml
 chromium_path=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
 python scripts/workbench_e2e.py --output ../workbench-evidence/browser --chromium "$chromium_path"
 ```

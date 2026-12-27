@@ -89,8 +89,11 @@ class FixtureTransport(SubprocessTransport):
     async def send(self, data: bytes) -> None:
         # The editor accepts pretty JSON; MCP stdio requires one JSON message per
         # line. The canonical proxy has already rejected duplicates/malformed JSON.
-        framed = json.dumps(json.loads(data), separators=(",", ":")).encode() + b"\n"
-        self.tool_sends += 1
+        message = json.loads(data)
+        framed = json.dumps(message, separators=(",", ":")).encode() + b"\n"
+        # Count attempts before awaiting the write. A failed write can have effects.
+        if isinstance(message, dict) and message.get("method") == "tools/call":
+            self.tool_sends += 1
         await super().send(framed)
 
 
@@ -162,7 +165,6 @@ async def execute(
                 answer = await asyncio.wait_for(proxy.handle_message(json.dumps(msg).encode()), 2)
                 if answer:
                     handshake.append(json.loads(answer))
-            transport.tool_sends = 0
             for _ in range(repeats):
                 answer = await asyncio.wait_for(proxy.handle_message(raw_frame), 1)
                 response = decode(answer) if answer else {"notification": "no response"}
