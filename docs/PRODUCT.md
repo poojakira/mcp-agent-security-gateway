@@ -1,6 +1,6 @@
 # Product Brief: MCP Agent Security Gateway
 
-*Last reviewed December 25, 2026 against `main` (`ab94405`). Status: independent product, not commercially released. Latest reviewed release assessment: **PARTIAL**.*
+*Historical product review: December 25, 2026 against `ab94405`. Implementation evidence updated December 26 against `c87053dcc22a0d9d070746e464502a9fb19d30eb` (PR #212). Status: independent product, not commercially released. Latest reviewed release assessment: **PARTIAL**.*
 
 ## Problem
 
@@ -93,10 +93,10 @@ Decisions marked **historical** are recovered from commits and PRs. Decisions ma
 
 ### PD-004 (Dec 2026) · HTTP tool authorization
 
-This candidate requires an exact per-server tool grant. Both paths use the shared policy engine. The HTTP result says nothing about external execution. The following alternatives describe the original decision.
+PR #212 is merged on main. HTTP inspection requires an explicit per-server tool grant; both paths use the shared policy engine. HTTP inspection establishes a policy decision, not evidence of external execution. Stdio records decisions before forwarding and correlates replies, but a reply does not independently establish external effects. The following alternatives describe the historical decision.
 
-- **Original gap (December 25):** partners who cannot route through stdio (agents that call tools in-process) get no per-tool authorization. The HTTP path allows `shell_exec` on a registered server.
-- **Evidence:** reproduced December 25, 2026 against `main`.
+- **Original gap (December 25):** partners who cannot route through stdio (agents that call tools in-process) get no per-tool authorization. At the historical review snapshot, the HTTP path could allow `shell_exec` on a registered server.
+- **Historical evidence:** reproduced December 25, 2026 against `ab94405`; the merged remediation is PR #212.
 - **Options considered:**
 
 | Option | User value | Security impact | Effort | Risk |
@@ -106,14 +106,14 @@ This candidate requires an exact per-server tool grant. Both paths use the share
 | C. OS-level sandbox for stdio servers | High for one path | Large | Large | Platform-specific; does not help the HTTP path |
 | D. Wider MCP protocol coverage | Medium | Small | Medium | Adds surface before the core rule is consistent |
 
-- **Decision:** A, followed by better observability of decisions. B is done now as an interim measure (onboarding guide). C and D are deferred.
+- **Decision:** A was implemented by PR #212. B documented the historical gap. Per-tool observability remains planned; C and D are deferred.
 - **Decision owner:** Pooja Kiran (maintainer).
-- **Expected outcome:** the same request gets the same decision on every path.
-- **Validation:** a test that `shell_exec` and a non-allowlisted tool are denied over HTTP, plus the existing suite.
+- **Expected outcome:** matching policy decisions for equivalent supported requests with equivalent policy configuration. This does not establish full protocol parity or actual execution.
+- **Validation:** `tests/test_decision_path_parity.py` and `tests/test_stdio_evidence.py` are included in the merged implementation. [Hosted CI](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/52016195513) passed at the exact implementation commit.
 - **Review condition:** revisit if a partner needs a path that cannot carry a policy configuration.
 
 ### PD-005 (Dec 2026) · Why integration ease and observability come before more protocol coverage
-Today the main cost for a partner is not a missing protocol feature. It is not knowing which path enforces what (PD-004) and not seeing why a call was denied. The demo shows that the reason codes are already present; they are not yet surfaced in metrics or a dashboard per tool. More MCP methods would widen what must be secured before the existing rules are consistent.
+A remaining hypothesized partner cost is understanding which path enforces what and why a call was denied. The historical PD-004 authorization gap has been remediated; broader parity and troubleshooting time remain unverified. The demo shows that the reason codes are already present; they are not yet surfaced in metrics or a dashboard per tool. More MCP methods would widen what must be secured before the existing rules are consistent.
 
 ## Roadmap
 
@@ -143,7 +143,11 @@ Today the main cost for a partner is not a missing protocol feature. It is not k
 | Demo invariants | 10 of 10 pass | `scripts/partner_demo.py --check` | Synthetic inputs |
 | Denied calls reaching the server in the demo | 0 of 1 | Server receipts | One denied call |
 | Tampered audit entries detected | 1 of 1 | Demo step 5 | One edit type |
-| Full test suite on `main` | 806 passed, 82% statement coverage | Local, Python 3.12 | Matches hosted run 46725680570; does not show field effectiveness |
+| Historical test suite | 806 passed, 82% statement coverage | Local, Python 3.12 | December 25 review; hosted run 46725680570. Not the latest source |
+
+### Later hosted checkpoint (December 26, 2026)
+
+At `c87053dcc22a0d9d070746e464502a9fb19d30eb`, [CI run 52016195513](https://github.com/poojakira/mcp-agent-security-gateway/actions/runs/52016195513) reported 871 passing tests, 90 warnings and 83% displayed statement coverage on Python 3.12. This is an engineering verification checkpoint, not independent review, partner adoption or production effectiveness.
 
 ### Proposed KPIs (not yet measured)
 
@@ -162,7 +166,7 @@ There are no adoption, usage, retention or revenue figures because there are no 
 
 | Gate | State |
 | --- | --- |
-| Full suite passes on `main` | Yes (806 passed, Dec 25) |
+| Full suite at the December 26 implementation commit | Yes (871 passed on Python 3.12; hosted run 52016195513) |
 | Reviewed release assessment | PARTIAL (Nov 18 candidate) |
 | Stdio proxy production mode | Refuses to start by design |
 | HTTP path tool authorization | Implemented for registered servers with explicit tool grants |
