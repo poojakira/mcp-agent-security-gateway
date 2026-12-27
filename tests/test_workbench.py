@@ -124,7 +124,10 @@ def test_tool_notification_never_claims_completion_from_receipt_alone():
     message = json.loads(request("append_note", {"text": "unconfirmed"}))
     del message["id"]
     report = run(json.dumps(message), preset="read-write")
-    assert report["outcome"] == "UNKNOWN / REQUIRES_RECONCILIATION"
+    # #212 rejects a tools/call notification before forwarding.
+    assert report["outcome"] == "NOT_INVOKED"
+    assert report["tool_state"]["receipts"] == []
+    assert report["tool_state"]["note"] == INITIAL_NOTE
 
 
 def test_repeat_count_is_reproducible_configuration_evidence():

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from mcp_monitor.audit.log import AuditLog
 from mcp_monitor.policy.policy_engine import PolicyEngine
+from mcp_monitor.protocol.strict_json import decode
 from mcp_monitor.proxy.stdio_proxy import StdioMCPProxy, SubprocessTransport
 
 VERSION = "0.1.0"
@@ -119,8 +120,11 @@ async def execute(
         handshake = []
         error = None
         authorization = None
+        message = {}
+        raw_frame = raw.encode()
         try:
-            message = json.loads(raw)
+            message = decode(raw)
+            raw_frame = json.dumps(message, allow_nan=False, separators=(",", ":")).encode()
             if isinstance(message, dict) and message.get("method") == "tools/call":
                 params = message.get("params", {})
                 if isinstance(params, dict):
@@ -162,7 +166,7 @@ async def execute(
             transport.tool_sends = 0
             for _ in range(repeats):
                 if guarded:
-                    answer = await asyncio.wait_for(proxy.handle_message(raw.encode()), 1)
+                    answer = await asyncio.wait_for(proxy.handle_message(raw_frame), 1)
                 else:
                     # Comparator uses the same parser/strict method boundary, only exact tool
                     # permission changes. Injection/egress protection stays enabled.
@@ -174,8 +178,12 @@ async def execute(
                         ),
                         strict_mcp_methods=True,
                     )
-                    answer = await asyncio.wait_for(comparator.handle_message(raw.encode()), 1)
-                responses.append(json.loads(answer) if answer else {"notification": "no response"})
+                    answer = await asyncio.wait_for(comparator.handle_message(raw_frame), 1)
+                response = decode(answer) if answer else {"notification": "no response"}
+                responses.append(response)
+                if isinstance(response, dict) and response.get("error", {}).get("code") == -32603:
+                    error = "RuntimeError"
+                    break
         except (asyncio.TimeoutError, RuntimeError, ValueError, OSError) as exc:
             error = type(exc).__name__
         finally:

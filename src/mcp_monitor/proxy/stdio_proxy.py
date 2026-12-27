@@ -448,7 +448,9 @@ class StdioMCPProxy:
         """Serialize one exchange. A timeout invalidates this stream permanently."""
         async with self._lock:
             if self._failed:
-                raise RuntimeError("Stdio session must be restarted after uncertain downstream exchange")
+                raise RuntimeError(
+                    "Stdio session must be restarted after uncertain downstream exchange"
+                )
             try:
                 return await self._exchange(raw_message)
             except BaseException:
