@@ -444,6 +444,11 @@ class StdioMCPProxy:
         await self._transport.stop()
         logger.info("MCP proxy stopped. Stats: %s", self._stats)
 
+    @property
+    def session_failed(self) -> bool:
+        """A failed exchange or outcome write requires a new session."""
+        return self._failed
+
     async def handle_message(self, raw_message: bytes) -> bytes:
         """Serialize one exchange. A timeout invalidates this stream permanently."""
         async with self._lock:

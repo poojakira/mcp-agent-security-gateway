@@ -28,9 +28,22 @@ New-head full regression/browser/security/build/independent document checks are 
 
 ## Reproduce and record
 
-Use the complete commands/prerequisites in [README.md](../README.md#develop-and-verify). The browser harness starts a real temporary loopback server, uses actual proxy/child execution, checks same-input permission changes, verifies export redaction and captures desktop/mobile results. It tears down its own server. Optional native/Rego/lab paths need their own toolchains/services and must not be called passing merely because Python checks pass.
+From a clean checkout, use Python 3.12, Git and a Linux environment with permission to start a local server and Chromium. The [workbench workflow](../.github/workflows/local-workbench.yml) runs the following checks.
 
-The `Local MCP workbench acceptance`workflow checks out the actual PR head, runs the full Python suite at the unchanged77% coverage gate, lint/format, actual browser harness and package build. It uses pinned actions/read-only repository permission. `requirements-workbench-test.txt` pins direct tools, not all transitives. The main CI includes additional platform/security/container checks; distinguish head checkout from a PR merge-tree check.
+```bash
+python3.12 -m venv ../mcp-check
+source ../mcp-check/bin/activate
+python -m pip install -r requirements-workbench-test.txt
+python -m pip install -e .
+python -m playwright install --with-deps chromium
+python -m pytest tests/ -q --cov=mcp_monitor --cov-fail-under=77
+chromium_path=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+python scripts/workbench_e2e.py --output ../workbench-evidence/browser --chromium "$chromium_path"
+```
+
+The browser harness starts a real temporary loopback server, uses actual proxy/child execution, checks same-input permission changes, verifies export redaction and captures desktop/mobile results. It tears down its own server. Optional native/Rego/lab paths need their own toolchains/services and must not be called passing merely because Python checks pass.
+
+The `Local MCP workbench acceptance` workflow checks out the actual PR head, runs the full Python suite at the unchanged 77% coverage gate, lint/format, actual browser harness and package build. It uses pinned actions/read-only repository permission. `requirements-workbench-test.txt` pins direct tools, not all transitives. The main CI includes additional platform/security/container checks; distinguish head checkout from a PR merge-tree check.
 
 Record source SHA, branch and clean state, UTC start/end, platform/tool/dependency versions and lock/snapshot hashes, exact commands/exits, JUnit pass/fail/skip totals, coverage configuration, browser/runtime proof, artifact digests and unresolved checks. `scripts/workbench_manifest.py` dynamically identifies the checkout and can record failure status. Generate artifacts outside the checkout; independently compare archived bytes, including logs/ignored package/coverage outputs. An omitted file is a failed archive-completeness check, not permission to invent its result.
 
