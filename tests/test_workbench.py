@@ -233,3 +233,24 @@ def test_http_origin_host_body_limits_rate_limit_and_real_engine():
         server.shutdown()
         server.server_close()
         thread.join()
+
+
+@pytest.mark.parametrize(
+    "flags,receipt_ids,error,expected",
+    [
+        ([False, True], [1, 1], None, "UNKNOWN / REQUIRES_RECONCILIATION"),
+        ([True, True], [1, 1], None, "CONFIRMED_FAILED"),
+        ([False, False], [1, 1], None, "CONFIRMED_SUCCEEDED"),
+        ([False], [2], None, "UNKNOWN / REQUIRES_RECONCILIATION"),
+        ([False, False], [1], None, "UNKNOWN / REQUIRES_RECONCILIATION"),
+        ([False], [1], "TimeoutError", "UNKNOWN / REQUIRES_RECONCILIATION"),
+    ],
+)
+def test_outcome_requires_complete_consistent_fixture_evidence(
+    flags, receipt_ids, error, expected
+):
+    responses = [
+        {"id": 1, "result": {"content": [], "isError": flag}} for flag in flags
+    ]
+    receipts = [{"id": value, "tool": "read_note"} for value in receipt_ids]
+    assert runtime.classify_outcome(len(flags), responses, receipts, error) == expected
