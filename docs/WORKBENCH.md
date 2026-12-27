@@ -43,7 +43,7 @@ Residual risks: local OS users can access the process and temporary files; loopb
 
 - `NOT_INVOKED`: no operation message was sent by the transport.
 - `CONFIRMED_SUCCEEDED`: a completed non-error tool response and fixture receipt support the result; the report also shows independently read note state.
-- `CONFIRMED_FAILED`: the first-party tool produced an explicit failure; receipts may show it was invoked.
+- `REPORTED_FAILURE`: the first-party tool produced an explicit failure; receipts may show it was invoked.
 - `UNKNOWN / REQUIRES_RECONCILIATION`: a forwarded request lacks sufficient confirmation, including actual crash/timeout. No automatic successful retry is inferred.
 
 The authorization decision is distinct from injection checks and final outcome. A policy ALLOW does not itself prove execution. External provider exactly-once contracts, durable side-effect journals, cancellation and recovery across host crash remain absent.

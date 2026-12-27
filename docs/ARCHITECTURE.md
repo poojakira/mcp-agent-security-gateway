@@ -203,7 +203,7 @@ The fixture's `http_get` tool refuses networking even if a request reaches it. I
 |---|---|
 | No requested message sent after handshake | `NOT_INVOKED`; a local parse/policy/inspection refusal is not a completed tool action |
 | Completed non-error result plus matching receipt count | `CONFIRMED_SUCCEEDED`; report also includes independently read note state |
-| Explicit JSON-RPC error or `isError` response after forwarding | `CONFIRMED_FAILED`; a receipt can still show invocation |
+| Correlated tool receipt and explicit `isError` result | `REPORTED_FAILURE`; a receipt can still show invocation |
 | Forwarded request with timeout/crash/error or insufficient completion evidence | `UNKNOWN / REQUIRES_RECONCILIATION`; no automatic success/retry inference |
 | Unhandled engine/observation/audit failure | Handler emits a generic error; no successful evidence established |
 | Browser disconnect during response write | Broken pipe/reset is handled; no new execution or successful replay is invented |

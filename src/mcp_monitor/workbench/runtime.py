@@ -15,6 +15,7 @@ from pathlib import Path
 
 from mcp_monitor.audit.log import AuditLog
 from mcp_monitor.policy.policy_engine import PolicyEngine
+from mcp_monitor.protocol.strict_json import decode
 from mcp_monitor.proxy.stdio_proxy import StdioMCPProxy, SubprocessTransport
 
 VERSION = "0.1.0"
@@ -93,7 +94,7 @@ class FixtureTransport(SubprocessTransport):
         await super().send(framed)
 
 
-def classify_outcome(tool_sends: int, responses: list, receipts: list, error) -> str:
+def classify_outcome(tool_sends: int, responses: list, receipts: list, error, request: dict) -> str:
     """Classify only complete, correlated first-party fixture evidence.
 
     A mixed or incomplete sequence cannot establish one aggregate outcome.
@@ -102,13 +103,24 @@ def classify_outcome(tool_sends: int, responses: list, receipts: list, error) ->
     unknown = "UNKNOWN / REQUIRES_RECONCILIATION"
     if tool_sends == 0:
         return "NOT_INVOKED" if not receipts else unknown
-    if error or not tool_sends == len(responses) == len(receipts):
+    if error or not isinstance(request, dict) or not tool_sends == len(responses) == len(receipts):
+        return unknown
+    params = request.get("params")
+    if request.get("method") != "tools/call" or not isinstance(params, dict):
         return unknown
     flags = []
-    for response, receipt in zip(responses, receipts):
+    for response, receipt in zip(responses, receipts, strict=True):
         if not isinstance(response, dict) or not isinstance(receipt, dict):
             return unknown
-        if "id" not in response or response["id"] is None:
+        if (
+            response.get("jsonrpc") != "2.0"
+            or type(response.get("id")) not in (str, int)
+            or type(response["id"]) is not type(request.get("id"))
+            or response["id"] != request["id"]
+            or type(receipt.get("id")) is not type(response["id"])
+            or not isinstance(params.get("name"), str)
+            or receipt.get("tool") != params["name"]
+        ):
             return unknown
         if response["id"] != receipt.get("id"):
             return unknown
@@ -117,12 +129,19 @@ def classify_outcome(tool_sends: int, responses: list, receipts: list, error) ->
             "error" in response
             or not isinstance(result, dict)
             or not isinstance(result.get("content"), list)
+            or not result["content"]
+            or any(
+                not isinstance(block, dict)
+                or block.get("type") != "text"
+                or not isinstance(block.get("text"), str)
+                for block in result["content"]
+            )
             or type(result.get("isError")) is not bool
         ):
             return unknown
         flags.append(result["isError"])
     if all(flags):
-        return "CONFIRMED_FAILED"
+        return "REPORTED_FAILURE"
     if not any(flags):
         return "CONFIRMED_SUCCEEDED"
     return unknown
@@ -154,8 +173,11 @@ async def execute(
         handshake = []
         error = None
         authorization = None
+        message = {}
+        raw_frame = raw.encode()
         try:
-            message = json.loads(raw)
+            message = decode(raw)
+            raw_frame = json.dumps(message, allow_nan=False, separators=(",", ":")).encode()
             if isinstance(message, dict) and message.get("method") == "tools/call":
                 params = message.get("params", {})
                 if isinstance(params, dict):
@@ -197,7 +219,7 @@ async def execute(
             transport.tool_sends = 0
             for _ in range(repeats):
                 if guarded:
-                    answer = await asyncio.wait_for(proxy.handle_message(raw.encode()), 1)
+                    answer = await asyncio.wait_for(proxy.handle_message(raw_frame), 1)
                 else:
                     # Comparator uses the same parser/strict method boundary, only exact tool
                     # permission changes. Injection/egress protection stays enabled.
@@ -209,8 +231,12 @@ async def execute(
                         ),
                         strict_mcp_methods=True,
                     )
-                    answer = await asyncio.wait_for(comparator.handle_message(raw.encode()), 1)
-                responses.append(json.loads(answer) if answer else {"notification": "no response"})
+                    answer = await asyncio.wait_for(comparator.handle_message(raw_frame), 1)
+                response = decode(answer) if answer else {"notification": "no response"}
+                responses.append(response)
+                if isinstance(response, dict) and response.get("error", {}).get("code") == -32603:
+                    error = "RuntimeError"
+                    break
         except (asyncio.TimeoutError, RuntimeError, ValueError, OSError) as exc:
             error = type(exc).__name__
         finally:
@@ -222,7 +248,7 @@ async def execute(
             if receipts_path.exists()
             else []
         )
-        outcome = classify_outcome(transport.tool_sends, responses, receipts, error)
+        outcome = classify_outcome(transport.tool_sends, responses, receipts, error, message)
         configuration = {
             "preset": preset,
             "guarded": guarded,
