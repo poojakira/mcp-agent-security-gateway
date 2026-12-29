@@ -2,9 +2,9 @@
 
 # MCP Agent Security Gateway
 
-**Decide what an AI agent is allowed to do before it calls a tool.**
+**Discovering a tool does not authorize an agent to use it.**
 
-AI agents act through tools. If an agent can see a tool, most frameworks let it call it. This gateway sits between the agent and its MCP servers, allows only the tools you list, and explains every decision. The HTTP control plane also keeps a tamper-evident audit record; the stdio proxy does not yet.
+With the stdio proxy in the call path, the gateway checks the tool grant before forwarding and journals the decision locally. HTTP inspection returns a decision for the caller to enforce. Both paths support hash chaining and optional HMAC. Neither the local log nor an allow decision proves that a downstream change took effect.
 
 Maintainer: [Pooja Kiran](https://github.com/poojakira) · [Portfolio](https://poojakira.github.io/Pooja_Kiran_Portfolio_Website/)
 
@@ -15,13 +15,13 @@ Maintainer: [Pooja Kiran](https://github.com/poojakira) · [Portfolio](https://p
 | You are | You want to |
 | --- | --- |
 | An AI agent developer | Give an agent only the tools it needs |
-| An application security engineer | Approve an agent's tool list and prove later what it did |
+| An application security engineer | Approve an agent's tools and reconcile decisions with independent receipts |
 | A platform engineer | Put one control in front of many agents and servers |
 | A technology partner | Receive per-identity agent telemetry without raw secrets |
 
-These are intended users. The one external integration so far was a test integration with Cerberus, a security startup (Sep–Oct 2026). It verified identity attribution and replay handling, not detection quality or production use.
+These are intended users. The one external integration so far was a test integration with Cerberus, a security startup (Sep–Oct 2026). See the [identity and replay case study](docs/PRODUCT.md#partner-validation) for what the partner confirmed and what remains untested.
 
-## Try it in two minutes
+## Reproduce a denied call
 
 ```bash
 git clone https://github.com/poojakira/mcp-agent-security-gateway.git
@@ -50,7 +50,7 @@ A controlled run from a fresh clone to a passing demo took 108.5 seconds on Dece
 | Always deny a built-in list of dangerous tools (stdio and HTTP) | See traffic that bypasses the gateway |
 | Deny loopback, private and unlisted egress destinations | Guarantee protection against prompt injection (detectors are heuristic) |
 | Deny unsupported MCP methods and whole batches containing a denied call | Run PII and exfiltration detectors on the stdio proxy, or control external HTTP clients |
-| Fail closed on malformed input, detector errors and gateway outages | Rotate or revoke credentials |
+| Block malformed calls and detector failures in enforcement mode | Rotate or revoke credentials |
 | Record decisions on both paths with HMAC when configured | Anchor the audit log outside the host |
 
 ## For partners and integrators
@@ -58,7 +58,7 @@ A controlled run from a fresh clone to a passing demo took 108.5 seconds on Dece
 - [Partner onboarding guide](docs/PARTNER_ONBOARDING.md): integration paths, configuration, sample requests, reason codes, acceptance tests, troubleshooting.
 - [Product brief](docs/PRODUCT.md): problem, users, requirements, decisions, roadmap, metrics.
 - [Feedback and triage](docs/PARTNER_FEEDBACK.md): how to report problems and how they are prioritized.
-- [Secure AI Agent Partner Enablement Lab](labs/partner_enablement/README.md): an identity-investigation agent with human approval for sensitive actions, plus rules for diagnosing partner failures. Local, synthetic data and a **simulated** Microsoft Sentinel/Graph connector.
+- [Secure AI Agent Partner Enablement Lab](labs/partner_enablement/README.md): an identity-investigation agent with simulated approval for sensitive actions, plus rules for diagnosing partner failures. Local, synthetic data and a **simulated** Microsoft Sentinel/Graph connector.
 - Security issues: private advisory only, see [SECURITY.md](SECURITY.md).
 
 ## Engineering details
@@ -70,28 +70,15 @@ A controlled run from a fresh clone to a passing demo took 108.5 seconds on Dece
 | Request boundary | Parse and normalize JSON-RPC; reject malformed or duplicate-key input. |
 | Authorization | Stdio proxy: evaluate the tool allowlist, dangerous-tool denylist, server allowlist and egress policy. HTTP inspection uses the same policy engine with explicit per-server grants. |
 | Inspection | Identify heuristic injection, sensitive-data and egress signals. |
-| Execution | Route permitted calls over supported integrations; deny disallowed calls before downstream invocation. |
-| Evidence | Record hash-chained audit, write-ahead logging, traces and metrics. |
+| Execution | Forward only permitted routed calls over stdio. HTTP clients control their own execution. |
+| Evidence | Journal proxy decisions separately from replies. HTTP inspection has its own audit and operational telemetry. |
 
 ## System architecture
 
-```text
-Agent / MCP client
-       |
-       v
-Inline stdio proxy  OR  HTTP control plane (/v1/inspect_call)
-       |
-       +--> parse / normalize (JSON-RPC 2.0)
-       +--> capability + shadow-server checks
-       +--> content / policy signals (injection, PII, exfiltration, egress)
-       +--> audit (hash-chained) + WAL + telemetry
-       |
-       v
-allow / block decision  (fail-closed on detector/circuit-breaker error)
-       |
-       v
-downstream MCP server or integrating application
-```
+| Boundary | Control flow | What to check afterward |
+| --- | --- | --- |
+| Stdio proxy | Client frame → parse and validate → policy and inspection → local decision record → permitted send only | Match the reply to the request and compare with the server receipt. Investigate missing outcomes before retrying. |
+| HTTP inspection | Client inspection request → API key authentication → explicit server/tool grant and detectors → decision returned to caller | Confirm the client actually honored the response. It must stop on failure or denial and record its own execution. |
 
 Enforcement depends on the integration path: the Python wrapper raises `ToolBlocked` when the control plane returns `allowed=false`; the stdio proxy rejects malformed/duplicate-key JSON and blocks disallowed batched calls. HTTP inspection returns a policy decision. Only the caller can enforce that decision on its own external tools.
 

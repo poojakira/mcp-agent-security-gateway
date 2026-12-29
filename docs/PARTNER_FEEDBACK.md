@@ -28,7 +28,7 @@ The maintainer labels each report with exactly one category within five working 
 | --- | --- | --- |
 | `documentation-gap` | The product works, but the docs led the user wrong | Fix the docs |
 | `configuration` | Wrong flag, missing environment variable, key format | Improve the error message or onboarding step; change a default only if many users hit it |
-| `integration-limitation` | The chosen path cannot support the need (for example, tool authorization on HTTP) | Document clearly; add to roadmap if it blocks a real integration |
+| `integration-limitation` | The chosen path cannot support the need (for example, direct enforcement of an external HTTP client’s tool call) | Document clearly; add to roadmap if it blocks a real integration |
 | `usability` | The user eventually succeeded, but it took too long or was confusing | Improve onboarding or output |
 | `missing-capability` | No path supports the need | Evaluate as a feature |
 | `security-defect` | A control does not do what the docs say | Fix first. Move to a private advisory if exploitable |
