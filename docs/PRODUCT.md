@@ -2,9 +2,11 @@
 
 *Historical product review: December 25, 2026 against `ab94405`. Implementation evidence updated December 26 against `c87053dcc22a0d9d070746e464502a9fb19d30eb` (PR #212). Status: independent product, not commercially released. Latest reviewed release assessment: **PARTIAL**.*
 
+**Require a grant before a tool call and independent evidence before assuming it succeeded.** The stdio proxy can stop a routed call. HTTP inspection depends on the integrating client to stop it.
+
 ## Problem
 
-AI agents now act through tools: they read records, send messages and change accounts. In most agent frameworks, any tool an agent can see, it can call. Security teams then face four problems:
+Consider an agent that needs account lookup on a server that also offers account disabling. Four risks shape the design.
 
 1. **Excessive permissions.** An agent built to look up accounts can also disable them, because both tools sit on the same server.
 2. **No decision before execution.** Many controls log a call after it runs. By then the account is already disabled.
@@ -22,7 +24,7 @@ AI agents now act through tools: they read records, send messages and change acc
 | Platform engineer | Put one control in front of many agents and servers | Per-team conventions |
 | Technology partner | Receive per-identity agent telemetry without raw secrets | Build a custom adapter for each source |
 
-These are **intended** users. The only external user to date is Cerberus, a security startup that consumed test telemetry for eleven days. No organization runs the gateway in production.
+These are **intended** users. The documented external integration used test telemetry with Cerberus. Production adoption is unverified.
 
 ## What it does today
 
@@ -52,21 +54,44 @@ It is not an endpoint agent, network firewall, DLP product or OS sandbox. It doe
 - F1. Deny any `tools/call` whose tool is not explicitly allowed. *(Enforced on stdio and evaluated on HTTP.)*
 - F2. Return a machine-readable reason with every decision. *(Met.)*
 - F3. Never forward a denied call to the server. *(Met on stdio; verified by server receipts.)*
-- F4. Record every decision in a tamper-evident log. *(Both paths record decisions. Use HMAC and single-writer storage.)*
+- F4. Journal mediated decisions. Both paths use local hash chains. Protect the HMAC key separately and use one writer per file. A valid chain cannot rule out truncation, missing input or loss of the host.
 - F5. Emit per-identity telemetry without raw credentials or addresses. *(Met.)*
 
 **Security**
-- S1. Fail closed on malformed input, detector errors and gateway unavailability. *(Met; tested.)*
+- S1. In enforcement mode block invalid requests and detector failures. HTTP clients must also stop on timeout, invalid response or gateway loss. An external client can bypass that contract.
 - S2. Refuse to run in production mode where isolation cannot be enforced. *(Met.)*
 - S3. Contain a compromised MCP server. *(Not met.)*
 
 **Integration**
-- I1. A partner engineer reaches a passing demo from a clean machine without help. *(Met once in a controlled run: see Metrics.)*
+- I1. A partner engineer reaches a passing demo from a clean machine without help. *(Unverified. The timed run was by the maintainer.)*
 - I2. Telemetry fingerprints match the partner's SDK for the same inputs. *(Met after PR #111.)*
 
 **Reliability and operations**
 - R1. Health and readiness endpoints for orchestration. *(Met.)*
 - R2. Externally anchored audit custody. *(Not met.)*
+
+## Partner validation
+
+**Cerberus confirmed three authenticated identities and zero additional records on exact replay** in a controlled integration. These are partner-reported results from September and October 2026. Local tests can reproduce the payload contract, but cannot inspect the partner’s records.
+
+I had to preserve identity across retries without sending raw credentials. A shared network origin could not distinguish three callers, so I used credential fingerprints. I separated connectivity checks from payload validation and compared the same synthetic credential on both sides. Decoding hex salt as text changed the fingerprint. [PR #111](https://github.com/poojakira/mcp-agent-security-gateway/pull/111) addressed that mismatch.
+
+I retained the original envelope with its ordered event fingerprints for replay. Reconstructing a similar request would test a new event. The receiver must deduplicate retries. A shared origin still limits network attribution, and successful delivery says nothing about detector accuracy or arbitrary replay windows.
+
+Reproduce the local evidence with `python -m pytest tests/test_identity_telemetry.py tests/test_identity_transport.py tests/test_identity_shipper.py`. Compare the [synthetic vectors](PARTNER_ONBOARDING.md#shared-synthetic-test-vectors) before troubleshooting transport.
+
+## Enforcement choices
+
+These retrospective comparisons explain what an integrator must decide.
+
+| Choice | Consequence and acceptance check |
+| --- | --- |
+| Explicit grants over implicit access | A new tool needs configuration. Reject an unlisted tool and confirm its absence in downstream receipts. |
+| Enforcement or shadow observation | Enforcement interrupts work on detector failure. HTTP shadow mode can allow a detector finding or error when policy permits the call. Explicit tool denials still apply. Compare equivalent requests before rollout. |
+| Local journal or independent custody | Record before forwarding and correlate replies. A missing reply leaves the effect unknown. Check a separate receipt before retrying. External anchoring remains deferred. |
+| External approval or built-in tickets | The [lab](../labs/partner_enablement/README.md) consumes a matching ticket once. Approvers are simulated. A real service needs authenticated reviewers, expiry and replay controls. The gateway has no built-in approval service. |
+
+Run `python -m pytest tests/test_stdio_evidence.py tests/test_decision_path_parity.py tests/test_audit_log.py tests/test_partner_enablement_lab.py` and `python scripts/partner_demo.py --check`. Inspect [proxy forwarding](../src/mcp_monitor/proxy/stdio_proxy.py), [HTTP decisions](../src/mcp_monitor/monitor.py) and the [audit chain](../src/mcp_monitor/audit/log.py) separately.
 
 ## Product decisions
 
@@ -101,7 +126,7 @@ PR #212 is merged on main. HTTP inspection requires an explicit per-server tool 
 
 | Option | User value | Security impact | Effort | Risk |
 | --- | --- | --- | --- | --- |
-| A. Apply `PolicyEngine` on `/v1/inspect_call` | High: every integration path gets the same rules | Closes the gap | Small: the engine already exists | Breaking change for callers that rely on today's permissive behavior; there are no known production callers |
+| A. Apply `PolicyEngine` on `/v1/inspect_call` | High: every integration path gets the same rules | Closes the gap | Small: the engine already exists | Breaking change for callers that rely on the earlier permissive behavior; there are no known production callers |
 | B. Document the gap only | Low | Gap remains | None | Partners may assume parity |
 | C. OS-level sandbox for stdio servers | High for one path | Large | Large | Platform-specific; does not help the HTTP path |
 | D. Wider MCP protocol coverage | Medium | Small | Medium | Adds surface before the core rule is consistent |
@@ -126,7 +151,7 @@ A remaining hypothesized partner cost is understanding which path enforces what 
 | Tool authorization on HTTP path (PD-004) | Configuration errors | Implemented | Grant only the explicit tools for each registered server |
 | Audit logging in the stdio proxy | Unknown execution after interruption | Implemented | Persist before forwarding, correlate the reply and reconcile independent receipts |
 | Per-tool decision metrics | Operators cannot see which tools are denied and why | Planned | Supports the troubleshooting-time KPI |
-| Shared fingerprint test vector in telemetry docs | Salt mismatches found late | Planned | Direct lesson from Cerberus |
+| Shared fingerprint test vector in telemetry docs | Salt mismatches found late | Documented | Direct lesson from Cerberus |
 | Externally anchored audit | Local audit log can be deleted | Deferred | Needs a deployment target to anchor to |
 | Credential rotation | Manual key changes | Deferred | Matters once there is a real deployment |
 | OS sandbox for stdio servers | Compromised server not contained | Deferred | Large, platform-specific |
@@ -160,7 +185,7 @@ At `c87053dcc22a0d9d070746e464502a9fb19d30eb`, [CI run 52016195513](https://gith
 | Troubleshooting time | Time from a partner's issue to a documented cause | Duration | Issue timestamps | None | None until data exists | Which docs to improve |
 | Audit completeness | Decisions with a record | Compare the proxy log with independent receipts | Synthetic fixtures only | Every mediated frame | Investigate unmatched sends before retries |
 
-There are no adoption, usage, retention or revenue figures because there are no production users.
+Additional proposed measures are incorrect denials among reviewed legitimate calls, interrupted legitimate workflows per attempted workflow and p95 policy evaluation time by path. Count prevented unauthorized actions only with labeled attempts and independent confirmation that the denied calls never reached the server. No field baseline or commercial outcome is established.
 
 ## Release readiness
 
