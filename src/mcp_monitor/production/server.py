@@ -652,16 +652,19 @@ class ProductionServer:
     ) -> tuple[int, dict[str, Any]]:
         """POST /v1/inspect_output - Forward to MCPSecurityMonitor."""
         try:
-            payload = json.loads(body.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
-            # RecursionError: attacker-controlled deeply nested JSON exhausts the
-            # decoder's recursion limit. This is malformed *client* input, not a
-            # server fault, so it must be a 400 (not a 500) and must not leak a
-            # stack trace or inflate server-error metrics.
-            return 400, {"error": f"Invalid JSON: {type(exc).__name__}"}
-
-        tool_name = payload.get("tool_name", "")
-        output = payload.get("output", {})
+            payload = decode(body)
+            if not isinstance(payload, dict) or set(payload) != {"tool_name", "output"}:
+                raise ValueError("Invalid output envelope")
+            tool_name = payload["tool_name"]
+            output = payload["output"]
+            if (
+                not isinstance(tool_name, str)
+                or not tool_name.strip()
+                or not isinstance(output, dict)
+            ):
+                raise ValueError("Invalid output fields")
+        except (ValueError, RecursionError):
+            return 400, {"error": "Invalid inspection output"}
 
         # Use circuit breaker for graceful degradation
         try:

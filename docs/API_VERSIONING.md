@@ -46,3 +46,7 @@ additive-vs-breaking rule above.
 Production configuration requires at least one API credential of 32 or more characters. The legacy single-key variable `MCP_API_KEY` remains supported; `MCP_API_KEYS` adds a comma-separated set of stable credentials for per-credential attribution. Protected requests send the selected credential in `X-API-Key`. Health and readiness remain unauthenticated for orchestration probes. Metrics are protected because they expose operational security telemetry.
 
 Credential/network telemetry is not a new HTTP API version. It is generated locally from the authenticated request path. The socket peer is authoritative unless the peer belongs to an explicitly configured trusted-proxy CIDR, in which case a normalized forwarded source may be used. Raw credentials and raw source addresses remain local to the gateway.
+
+### Output inspection input contract
+
+Send a UTF-8 JSON object containing exactly a nonblank string `tool_name` and an object `output`. For example, `{"tool_name":"lookup","output":{"rows":[]}}`. Missing fields, extra fields, duplicate keys and invalid shapes return HTTP 400 before inspection, including in shadow mode. Clients relying on implicit defaults should validate the payload before upgrading. Do not release a response on inspection errors.
