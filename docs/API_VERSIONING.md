@@ -50,3 +50,9 @@ Credential/network telemetry is not a new HTTP API version. It is generated loca
 ### Output inspection input contract
 
 Send a UTF-8 JSON object containing exactly a nonblank string `tool_name` and an object `output`. For example, `{"tool_name":"lookup","output":{"rows":[]}}`. Missing fields, extra fields, duplicate keys and invalid shapes return HTTP 400 before inspection, including in shadow mode. Clients relying on implicit defaults should validate the payload before upgrading. Do not release a response on inspection errors.
+
+### Compatibility decision for the candidate
+
+Treat the stricter envelope check as a migration gate. Compare the fields and status codes of known client requests against the existing v1 contract using synthetic payloads. Update clients that omit fields or submit additional metadata to send the two documented fields explicitly. Keep the output on hold on HTTP 400. Do not retry a rejected envelope unchanged.
+
+Before publication, require evidence that previously supported requests still receive equivalent decisions. If a supported client depends on a changed status or shape, use a separately versioned endpoint and retain v1 through migration. No v2 endpoint or completed partner migration is claimed.
