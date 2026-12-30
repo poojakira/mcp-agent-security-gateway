@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 564" role="img" aria-labelledby="title desc">
+<title id="title">Who can stop a tool call?</title>
+<desc id="desc">Shared policy   ·   Client to gateway Check the server and exact tool grant. Discovery alone conveys no authority. Stdio   ·   Gateway to child process Check the whole frame. Journal before sending. A denied call stops the batch. Log failure stops it. HTTP   ·   Gateway back to caller Inspection returns a decision. The client owns the send and must stop on errors or denial. Evidence   ·   Operator to downstream owner A missing reply leaves the outcome unknown. Reconcile receipts before repeating an effect.</desc>
+<rect width="520" height="564" fill="#f5f7f8"/>
+<g font-family="Arial, sans-serif" fill="#142e40">
+<text x="24" y="33" font-weight="700" font-size="16" fill="#14685c">MCP GATEWAY   /   Implemented architecture</text>
+<text x="24" y="74" font-weight="700" font-size="27" fill="#142e40">Who can stop a tool call?</text>
+<path d="M24 98H496" stroke="#a9bfc9"/>
+<text x="24" y="126" font-weight="700" font-size="19" fill="#14685c">Shared policy   ·   Client to gateway</text>
+<text x="24" y="152" font-weight="400" font-size="18" fill="#142e40">Check the server and exact tool grant.</text>
+<text x="24" y="176" font-weight="400" font-size="18" fill="#142e40">Discovery alone conveys no authority.</text>
+<path d="M24 200H496" stroke="#a9bfc9"/>
+<text x="24" y="228" font-weight="700" font-size="19" fill="#14685c">Stdio   ·   Gateway to child process</text>
+<text x="24" y="254" font-weight="400" font-size="18" fill="#142e40">Check the whole frame. Journal before sending.</text>
+<text x="24" y="278" font-weight="400" font-size="18" fill="#142e40">A denied call stops the batch. Log failure stops it.</text>
+<path d="M24 302H496" stroke="#a9bfc9"/>
+<text x="24" y="330" font-weight="700" font-size="19" fill="#14685c">HTTP   ·   Gateway back to caller</text>
+<text x="24" y="356" font-weight="400" font-size="18" fill="#142e40">Inspection returns a decision. The client owns</text>
+<text x="24" y="380" font-weight="400" font-size="18" fill="#142e40">the send and must stop on errors or denial.</text>
+<path d="M24 404H496" stroke="#a9bfc9"/>
+<text x="24" y="432" font-weight="700" font-size="19" fill="#14685c">Evidence   ·   Operator to downstream owner</text>
+<text x="24" y="458" font-weight="400" font-size="18" fill="#142e40">A missing reply leaves the outcome unknown.</text>
+<text x="24" y="482" font-weight="400" font-size="18" fill="#142e40">Reconcile receipts before repeating an effect.</text>
+<text x="24" y="536" font-weight="400" font-size="15" fill="#142e40">29 Dec 2026   /   de61d04   /   tests/test_decision_path_parity.py</text>
+</g>
+</svg>

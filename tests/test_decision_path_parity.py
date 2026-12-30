@@ -199,3 +199,24 @@ def test_detection_lab_inspection_grants(tmp_path):
         "processor": ["text.process", "document.summarize", "data.decode"],
         "postmark": ["email.send"],
     }
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"[]",
+        b'{"tool_name":"read"}',
+        b'{"tool_name":" ","output":{}}',
+        b'{"tool_name":"read","output":[]}',
+        b'{"tool_name":"read","output":{"x":1,"x":2}}',
+        b'{"tool_name":"read","output":{"x":NaN}}',
+        b'{"tool_name":"read","output":{},"result":{}}',
+    ],
+)
+def test_output_requires_unambiguous_payload_before_inspection(body):
+    server = _http_server(shadow=True)
+    with patch.object(server._monitor, "inspect_output") as inspect:
+        status, result = server._handle_inspect_output(body, "trace", "span")
+        assert status == 400
+        assert "allowed" not in result
+        inspect.assert_not_called()

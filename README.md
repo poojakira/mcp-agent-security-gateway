@@ -10,6 +10,8 @@ Maintainer: [Pooja Kiran](https://github.com/poojakira) · [Portfolio](https://p
 
 **Status:** independent product, not commercially released. The latest reviewed release assessment is **PARTIAL**, and the stdio proxy refuses to start in production mode by design. See [release readiness](docs/PRODUCT.md#release-readiness).
 
+[Compare enforcement paths and failure cases](docs/PRODUCT.md#enforcement-path-decision)
+
 ## Who it is for
 
 | You are | You want to |

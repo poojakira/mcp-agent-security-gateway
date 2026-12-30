@@ -199,3 +199,31 @@ Additional proposed measures are incorrect denials among reviewed legitimate cal
 | Partner-run acceptance tests | Not done outside Cerberus test events |
 
 **Decision: not ready for production.** Ready for local evaluation and partner test integrations with synthetic data.
+
+## Enforcement path decision
+
+Keep one authorization policy and two explicit enforcement contracts. A platform team can mediate stdio when it controls the child process. HTTP supports clients with their own transports, at the cost of a separate enforcement dependency. Expanding protocol coverage first would increase the number of decisions an integrator must validate before a safe rollout. Revisit PD-004 when a new operation has a named integration owner, equivalent grant tests and independent receipts.
+
+![Decision ownership across two trust boundaries](decision.svg)
+
+The diagram describes [the implementation at de61d04](https://github.com/poojakira/mcp-agent-security-gateway/tree/de61d044f4fca270f1858467ccc5268d5c6d9520). [PR #212](https://github.com/poojakira/mcp-agent-security-gateway/pull/212) merged on December 26, 2026. These controls depend on trusted policy configuration and exclusive routing. Direct server access defeats mediation.
+
+| Requirement | Control and failure behavior | Reproduce with pytest |
+| --- | --- | --- |
+| Separate discovery from grants | The [strict CLI proxy](../src/mcp_monitor/proxy/stdio_proxy.py) permits discovery, checks each call and rejects the frame on a denied member or inspection failure. | [Batch and missing grant cases](../tests/test_stdio_evidence.py), [detector faults](../tests/test_detector_failures.py) |
+| Match supported authorization decisions | [HTTP inspection](../src/mcp_monitor/production/server.py) authenticates the request separately from [policy evaluation](../src/mcp_monitor/policy/policy_engine.py). The caller must withhold execution on errors or absent approval. | [Grant, shadow, ambiguity and receipt cases](../tests/test_decision_path_parity.py) |
+| Preserve evidence before forwarding | A failed decision write stops the send. A failed outcome write can occur after a side effect. Preserve the reply, stop the session and reconcile the journal against the server. | [Journal, transport and partial response cases](../tests/test_stdio_evidence.py) |
+
+For a suspected false denial, reproduce with synthetic arguments, check the configured server and exact tool, then compare the reason and downstream receipts. A credential fingerprint distinguishes credential use. Shared credentials cannot establish individual human identity. Replaying a telemetry envelope does not make repeating an external tool action safe.
+
+### Measurement plan
+
+Proposed owner is the integration lead. Review each candidate against labeled fixtures and review opt-in partner sessions monthly. Field baselines are **Not measured** and field targets remain unset. Keep aborted sessions visible. Never trade a denied send or missing audit evidence for faster onboarding.
+
+| Question | Proposed observation | Decision |
+| --- | --- | --- |
+| Are legitimate workflows interrupted? | Incorrect denials / adjudicated legitimate requests, from redacted partner cases | Tune the rule only after rerunning the unauthorized controls |
+| Is policy evaluation slow? | p95 monotonic time around policy evaluation by transport and policy size, excluding downstream time | Profile before optimizing |
+| Can we account for every attempt? | Independently recorded attempts with a matching decision / total harness attempts. Reconcile sends against server receipts separately | Hold on missing decisions or unauthorized sends |
+
+A receipt establishes arrival only. Field samples can miss an alternate route, and voluntary sessions cannot establish fleet-wide rates.
